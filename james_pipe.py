@@ -4756,7 +4756,13 @@ def open_multileg_tradier(norm, text, msg_id, st):
             # (4567/4568: booked 11/27 via fallback, his text said "for 11/24")
             # — alarm loudly; the exit scope will otherwise pick the wrong one.
             try:
-                _tx = _signal_expiry(None, text, asof=None)
+                # only compare when the TEXT really carries a date — the
+                # resolver's next-Friday FALLBACK is not "his text" (4576: an
+                # image twin with no date false-alarmed against 11/24).
+                _tx = None
+                if re.search(r"\b\d{1,2}/\d{1,2}\b|\b\d{4}-\d{2}-\d{2}\b",
+                             text or ""):
+                    _tx = _signal_expiry(None, text, asof=None)
                 if _tx and pos.get("expiry") and \
                         str(_tx)[:10] != str(pos.get("expiry"))[:10]:
                     push("⚠️ EXPIRY CONFLICT (msg %s) — text says %s but %s "
@@ -6038,7 +6044,13 @@ def close_trade(t, exit_price, reason, st):
         # D137: refresh bookkeeping — when the resting close is unfilled a
         # minute on, manage_once re-prices it against fresh marks (bounded).
         # A reprice keeps the count/escape; a fresh close event resets them.
+        # D156 (2026-11-24): a close ladder that waits 60s a step gives away
+        # fade spikes (PDD: target at 1.85 -> 4-minute ladder -> escape 1.20).
+        # Every close now runs the FAST cadence (15s/step, still <=3 cancels
+        # per event, then market-escape) — bounded exactly as before, just
+        # quick enough to catch the move the trigger saw.
         t["lim_at"] = time.time()
+        t.setdefault("_fast_close", True)
         t["lim_qty"] = _cq
         if not _is_reprice:
             t["lim_refresh"] = 0
@@ -7004,7 +7016,8 @@ def manage_once(st):
         if (t["status"] == "close_pending" and not t.get("cancel_close")
                 and t.get("close_order_id") and t.get("lim_at")
                 and int(t.get("lim_refresh") or 0) < 3
-                and time.time() - float(t.get("lim_at") or 0) >= 60):
+                and time.time() - float(t.get("lim_at") or 0) >=
+                (15 if t.get("_fast_close") else 60)):
             # D137 REFRESH: a resting close unfilled a minute on was refused
             # by its band (or the tape moved) — cancel ONCE and re-price with
             # fresh marks so the limit chases the market. Two re-prices then

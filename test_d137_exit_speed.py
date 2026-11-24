@@ -320,5 +320,74 @@ _src_e = pathlib.Path(je.__file__).read_text(encoding="utf-8", errors="replace")
 check("source: executor single-option entry honours the limit (D139)",
       '"limit" if _lmt else "market"' in _src_e)
 
+
+# ---- D156: fast close cadence (15s ladder, bounds unchanged) -------------
+_RECLOSES2 = []
+
+
+class _Cap3:
+    def close(self, t, limit_price=None, qty=None):
+        _RECLOSES2.append(limit_price)
+        return SimpleNamespace(ok=True, order_id=99003, reason="stub")
+
+    def cancel(self, oid):
+        return True, "cancelled"
+
+
+_jp_tr3, _jp_p3, _jp_l3 = jp._TRADIER, jp.push, jp.log
+_jp_s3, _jp_led3, _jp_sm3, _jp_ct3 = (jp.save_state, jp.ledger_row,
+                                     jp.spread_mark, jp._tradier_close_status)
+jp.push = lambda *a, **k: None
+jp.log = lambda *a, **k: None
+jp.save_state = lambda *a, **k: None
+jp.ledger_row = lambda *a, **k: None
+jp._TRADIER = lambda: _Cap3()
+jp._tradier_close_status = lambda oid: ("Working", None)
+jp.spread_mark = lambda x: 15.0
+try:
+    _t_f = {**_base, "direction": "short", "legs": [[7355.0, "put", "sell"],
+                                                    [7335.0, "put", "buy"]],
+            "expiry": "2027-01-15", "status": "close_pending",
+            "close_order_id": "888", "close_reason": "target hit",
+            "lim_at": time.time() - 20, "lim_refresh": 0, "lim_qty": 1,
+            "_fast_close": True}
+    _st_f = {"open": {"TF": _t_f}, "closed": {}}
+    jp.manage_once(_st_f)
+    check("D156: fast close re-prices at 15s (PDD-class fade captured)",
+          _t_f.get("lim_refresh") == 1 and _RECLOSES2,
+          str(_t_f.get("lim_refresh")))
+    _t_f["lim_at"] = time.time() - 10
+    _n = len(_RECLOSES2)
+    jp.manage_once(_st_f)
+    check("D156: inside the 15s window no churn",
+          len(_RECLOSES2) == _n, str(len(_RECLOSES2) - _n))
+    # a fresh close event is flagged fast by close_trade itself
+    _t_p = {**_base, "direction": "short", "legs": [[7355.0, "put", "sell"],
+                                                    [7335.0, "put", "buy"]],
+            "expiry": "2027-01-15", "status": "open_tradier", "qty": 1}
+    jp.close_trade(_t_p, 0.0, "target hit (1.85 >= 1.61)",
+                   {"open": {}, "closed": {}})
+    check("D156: every fresh close is flagged fast",
+          _t_p.get("_fast_close") is True, str(_t_p.get("_fast_close")))
+    # escape still on the 3rd step — the storm bounds are unchanged
+    _t_f["lim_refresh"] = 2
+    _t_f["lim_at"] = time.time() - 20
+    jp.manage_once(_st_f)
+    check("D156: market-escape still on step 3 (<=3 cancels rule intact)",
+          _t_f.get("lim_refresh") == 3 and _t_f.get("_lim_escape")
+          and _RECLOSES2[-1] is None,
+          str({"r": _t_f.get("lim_refresh"), "last": _RECLOSES2[-1]}))
+    # a trade WITHOUT the flag keeps the old 60s cadence
+    _t_s = {**_t_f, "id": "TS", "lim_refresh": 0, "_lim_escape": False,
+            "lim_at": time.time() - 20, "_fast_close": False}
+    _n = len(_RECLOSES2)
+    jp.manage_once({"open": {"TS": _t_s}, "closed": {}})
+    check("D156: un-flagged closes keep the 60s cadence",
+          len(_RECLOSES2) == _n, str(len(_RECLOSES2) - _n))
+finally:
+    jp._TRADIER, jp.push, jp.log = _jp_tr3, _jp_p3, _jp_l3
+    jp.save_state, jp.ledger_row = _jp_s3, _jp_led3
+    jp.spread_mark, jp._tradier_close_status = _jp_sm3, _jp_ct3
+
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)
