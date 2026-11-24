@@ -1,0 +1,6 @@
+Parse this raw Telegram trading signal into the JSON trade card defined by your charter (AGENTS.md in this directory). Respond with ONLY the JSON object.
+
+RAW SIGNAL:
+7700 coming tonight, All bear calls we got should make big gains when RH overnight opens in 25 minutes
+
+HOD - bear calls above 7770 is low risk

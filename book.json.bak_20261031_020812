@@ -1,0 +1,2510 @@
+{
+ "seq": 92,
+ "positions": [
+  {
+   "pid": "P0001",
+   "msg_id": "bk-1",
+   "ts": "2026-10-29 22:39:46",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 7720.0,
+   "wing_low": null,
+   "wing_high": 7730.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-29 22:39:46"
+  },
+  {
+   "pid": "P0002",
+   "msg_id": "bk-2",
+   "ts": "2026-10-29 22:39:46",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 4.5,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-29 22:39:46"
+  },
+  {
+   "pid": "P0003",
+   "msg_id": "tl-fly",
+   "ts": "2026-10-29 23:27:00",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-29 23:48:35",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-29 23:49:39"
+  },
+  {
+   "pid": "P0004",
+   "msg_id": "tl-fly2",
+   "ts": "2026-10-29 23:27:35",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-29 23:48:35",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-29 23:49:39"
+  },
+  {
+   "pid": "P0005",
+   "msg_id": "tl-fly3",
+   "ts": "2026-10-29 23:28:27",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-29 23:48:35",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-29 23:49:39"
+  },
+  {
+   "pid": "P0006",
+   "msg_id": "tl-fly4",
+   "ts": "2026-10-29 23:28:47",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-29 23:48:35",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-29 23:49:39"
+  },
+  {
+   "pid": "P0007",
+   "msg_id": "tl-fly5",
+   "ts": "2026-10-29 23:29:04",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-29 23:48:35",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-29 23:49:39"
+  },
+  {
+   "pid": "P0008",
+   "msg_id": "tl-fly6",
+   "ts": "2026-10-29 23:29:43",
+   "structure": "fly",
+   "underlying": "SPY",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0009",
+   "msg_id": "tl-fly7",
+   "ts": "2026-10-29 23:30:03",
+   "structure": "fly",
+   "underlying": "SPY",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0010",
+   "msg_id": "tl-fly8",
+   "ts": "2026-10-29 23:32:05",
+   "structure": "fly",
+   "underlying": "SPY",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0011",
+   "msg_id": "tl-fly9",
+   "ts": "2026-10-29 23:32:43",
+   "structure": "fly",
+   "underlying": "SPY",
+   "body": 550.0,
+   "wing_low": null,
+   "wing_high": 560.0,
+   "credit": 4.5,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0012",
+   "msg_id": "tl-brk",
+   "ts": "2026-10-29 23:45:09",
+   "structure": "single",
+   "underlying": "CVNA",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0013",
+   "msg_id": "tl-brk2",
+   "ts": "2026-10-29 23:46:05",
+   "structure": "single",
+   "underlying": "CVNA",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0014",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-29 23:47:01",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 3.2,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 3.2,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0015",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-29 23:47:31",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 1.62,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 1.62,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0016",
+   "msg_id": "r-naked",
+   "ts": "2026-10-29 23:47:41",
+   "structure": "single",
+   "underlying": "QQQ",
+   "body": 120.0,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 120.0,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0017",
+   "msg_id": "r-vert",
+   "ts": "2026-10-29 23:47:52",
+   "structure": "vertical",
+   "underlying": "MCHP",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 1.96,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0018",
+   "msg_id": "r-fly",
+   "ts": "2026-10-29 23:48:21",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-29 23:48:35",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-29 23:49:39"
+  },
+  {
+   "pid": "P0019",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-29 23:51:32",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 3.2,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 3.2,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0020",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-29 23:51:54",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 1.62,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 1.62,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0021",
+   "msg_id": "r-naked",
+   "ts": "2026-10-29 23:52:03",
+   "structure": "single",
+   "underlying": "NDX100",
+   "body": 1.2,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 1.2,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-29 23:55:20",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0022",
+   "msg_id": "r-vert",
+   "ts": "2026-10-29 23:52:24",
+   "structure": "vertical",
+   "underlying": "MCHP",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 1.96,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": "2026-10-30 00:00:34"
+  },
+  {
+   "pid": "P0023",
+   "msg_id": "r-fly",
+   "ts": "2026-10-29 23:54:06",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-29 23:55:30",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-29 23:56:38"
+  },
+  {
+   "pid": "P0024",
+   "msg_id": "r-fly-dbg2",
+   "ts": "2026-10-30 00:06:15",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:12:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:13:04"
+  },
+  {
+   "pid": "P0025",
+   "msg_id": "r-fly-fix",
+   "ts": "2026-10-30 00:08:26",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:12:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:13:04"
+  },
+  {
+   "pid": "P0026",
+   "msg_id": "r-fly-fix2",
+   "ts": "2026-10-30 00:08:41",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:12:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:13:04"
+  },
+  {
+   "pid": "P0027",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 00:09:09",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 3.2,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 3.2,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:12:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:13:41"
+  },
+  {
+   "pid": "P0028",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 00:09:18",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 1.62,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 1.62,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:12:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:13:41"
+  },
+  {
+   "pid": "P0029",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 00:09:53",
+   "structure": "single",
+   "underlying": "QQQ",
+   "body": 120.0,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 120.0,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:12:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:13:41"
+  },
+  {
+   "pid": "P0030",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 00:10:37",
+   "structure": "vertical",
+   "underlying": "MCHP",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 1.96,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:12:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:13:41"
+  },
+  {
+   "pid": "P0031",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 00:11:18",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:12:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:13:04"
+  },
+  {
+   "pid": "P0032",
+   "msg_id": "r-fly-dbg3",
+   "ts": "2026-10-30 00:15:05",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:21:24",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:22:18"
+  },
+  {
+   "pid": "P0033",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 00:17:53",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 3.2,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 3.2,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0034",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 00:18:10",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 1.62,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 1.62,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0035",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 00:18:16",
+   "structure": "single",
+   "underlying": "NDX100",
+   "body": 120.0,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 120.0,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:20:57",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:26:12",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0036",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 00:19:33",
+   "structure": "vertical",
+   "underlying": "MCHP",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 1.96,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0037",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 00:19:43",
+   "structure": "single",
+   "underlying": "SPX",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0038",
+   "msg_id": "r-fly-trace",
+   "ts": "2026-10-30 00:24:42",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:00",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:00"
+  },
+  {
+   "pid": "P0039",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 00:25:40",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 3.2,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 3.2,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0040",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 00:25:56",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 1.62,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 1.62,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0041",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 00:26:24",
+   "structure": "single",
+   "underlying": "QQQ",
+   "body": 120.0,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 120.0,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0042",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 00:26:37",
+   "structure": "vertical",
+   "underlying": "MCHP",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 196.0,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0043",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 00:29:00",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0044",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 00:29:00",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0045",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 00:29:00",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:00",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:00"
+  },
+  {
+   "pid": "P0046",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 00:29:00",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:00",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:00"
+  },
+  {
+   "pid": "P0047",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 00:29:00",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:00",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:00"
+  },
+  {
+   "pid": "P0048",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 00:29:26",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0049",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 00:29:26",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0050",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 00:29:26",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:26",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:26"
+  },
+  {
+   "pid": "P0051",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 00:29:26",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:26",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:26"
+  },
+  {
+   "pid": "P0052",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 00:29:26",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:26",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:26",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:26"
+  },
+  {
+   "pid": "P0053",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 00:29:45",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0054",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 00:29:46",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 01:37:08",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0055",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 00:29:46",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:46",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:46",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:46"
+  },
+  {
+   "pid": "P0056",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 00:29:46",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:46",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:46",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:46"
+  },
+  {
+   "pid": "P0057",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 00:29:46",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 00:29:46",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 00:29:46",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 00:29:46"
+  },
+  {
+   "pid": "P0058",
+   "msg_id": "3637",
+   "ts": "2026-10-30 02:02:16",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 7625.0,
+   "wing_low": null,
+   "wing_high": 7635.0,
+   "credit": 4.05,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 02:23:55",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 02:23:55",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 02:23:55"
+  },
+  {
+   "pid": "P0059",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 02:23:54",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0060",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 02:23:54",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0061",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 02:23:54",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 02:23:55",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 02:23:55",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 02:23:55"
+  },
+  {
+   "pid": "P0062",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 02:23:54",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 02:23:55",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 02:23:55",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 02:23:55"
+  },
+  {
+   "pid": "P0063",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 02:23:55",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 02:23:55",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 02:23:55",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 02:23:55"
+  },
+  {
+   "pid": "P0064",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 02:24:11",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0065",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 02:24:12",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0066",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 02:24:12",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 02:24:12",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 02:24:12",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 02:24:12"
+  },
+  {
+   "pid": "P0067",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 02:24:12",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 02:24:12",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 02:24:12",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 02:24:12"
+  },
+  {
+   "pid": "P0068",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 02:24:12",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 02:24:12",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 02:24:12",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 02:24:12"
+  },
+  {
+   "pid": "P0069",
+   "msg_id": "rut-test",
+   "ts": "2026-10-30 02:24:30",
+   "structure": "vertical",
+   "underlying": "RUT",
+   "body": 2790.0,
+   "wing_low": null,
+   "wing_high": 2795.0,
+   "credit": 4.0,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0070",
+   "msg_id": "v-431",
+   "ts": "2026-10-30 10:28:49",
+   "structure": "single",
+   "underlying": "CVNA",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0071",
+   "msg_id": "v-701",
+   "ts": "2026-10-30 10:29:54",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 3.2,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 3.2,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0072",
+   "msg_id": "v-414",
+   "ts": "2026-10-30 10:32:49",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 10:41:13"
+  },
+  {
+   "pid": "P0073",
+   "msg_id": "v-657",
+   "ts": "2026-10-30 10:34:18",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 7690.0,
+   "wing_low": null,
+   "wing_high": 7710.0,
+   "credit": 6.55,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 10:41:13"
+  },
+  {
+   "pid": "P0074",
+   "msg_id": "v-933",
+   "ts": "2026-10-30 10:34:49",
+   "structure": "vertical",
+   "underlying": "MCHP",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 1.96,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0075",
+   "msg_id": "v-342",
+   "ts": "2026-10-30 10:36:16",
+   "structure": "vertical",
+   "underlying": "RUT",
+   "body": 2790.0,
+   "wing_low": null,
+   "wing_high": 2795.0,
+   "credit": 415,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0076",
+   "msg_id": "fin-16",
+   "ts": "2026-10-30 10:39:04",
+   "structure": "fly",
+   "underlying": "SPX",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0077",
+   "msg_id": "fin-97",
+   "ts": "2026-10-30 10:40:10",
+   "structure": "fly",
+   "underlying": "SPX500",
+   "body": 7690.0,
+   "wing_low": null,
+   "wing_high": 7710.0,
+   "credit": 6.55,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 10:41:13"
+  },
+  {
+   "pid": "P0078",
+   "msg_id": "fin-2",
+   "ts": "2026-10-30 10:40:59",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 7735.0,
+   "wing_low": null,
+   "wing_high": 7745.0,
+   "credit": 550.0,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 10:41:13"
+  },
+  {
+   "pid": "P0079",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 10:41:13",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0080",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 10:41:13",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:41:00",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 12:41:01",
+     "trim": 0.5
+    },
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0081",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 10:41:13",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 10:41:13"
+  },
+  {
+   "pid": "P0082",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 10:41:13",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 10:41:13"
+  },
+  {
+   "pid": "P0083",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 10:41:13",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 10:41:13",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 10:41:13"
+  },
+  {
+   "pid": "P0084",
+   "msg_id": "3656",
+   "ts": "2026-10-30 12:42:46",
+   "structure": "single",
+   "underlying": "",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 12:45:47",
+     "trim": 0.5
+    }
+   ],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0085",
+   "msg_id": "r-bracket",
+   "ts": "2026-10-30 13:03:40",
+   "structure": "single",
+   "underlying": "GLW",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "open",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0086",
+   "msg_id": "r-lotto",
+   "ts": "2026-10-30 13:03:41",
+   "structure": "single",
+   "underlying": "GLD",
+   "body": 5.4,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": 5.4,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "open",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "",
+   "closed_ts": null
+  },
+  {
+   "pid": "P0087",
+   "msg_id": "r-naked",
+   "ts": "2026-10-30 13:03:41",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 13:03:41",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 13:03:41",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 13:03:41"
+  },
+  {
+   "pid": "P0088",
+   "msg_id": "r-vert",
+   "ts": "2026-10-30 13:03:41",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 78.0,
+   "wing_low": null,
+   "wing_high": 83.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 13:03:41",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 13:03:41",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 13:03:41"
+  },
+  {
+   "pid": "P0089",
+   "msg_id": "r-fly",
+   "ts": "2026-10-30 13:03:41",
+   "structure": "single",
+   "underlying": "SPX500",
+   "body": 7715.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": 6.8,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 13:03:41",
+     "pct": 0
+    },
+    {
+     "ts": "2026-10-30 13:03:41",
+     "pct": 0
+    }
+   ],
+   "note": "",
+   "closed_ts": "2026-10-30 13:03:41"
+  },
+  {
+   "pid": "P0090",
+   "msg_id": "r-exit1",
+   "ts": "2026-10-30 13:03:41",
+   "structure": "bear_call_spread",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "held position synthesized from stream reference (entry basis in screenshots)",
+   "closed_ts": "2026-10-30 13:03:41"
+  },
+  {
+   "pid": "P0091",
+   "msg_id": "r-exit2",
+   "ts": "2026-10-30 13:03:41",
+   "structure": "vertical",
+   "underlying": "SPX500",
+   "body": 7730.0,
+   "wing_low": null,
+   "wing_high": 7735.0,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "closed",
+   "qty_remaining": null,
+   "marks": [],
+   "note": "held position synthesized from stream reference (entry basis in screenshots)",
+   "closed_ts": "2026-10-30 13:03:41"
+  },
+  {
+   "pid": "P0092",
+   "msg_id": "r-exit3",
+   "ts": "2026-10-30 13:03:41",
+   "structure": "bear_call_spread",
+   "underlying": "SPX500",
+   "body": null,
+   "wing_low": null,
+   "wing_high": null,
+   "credit": null,
+   "qty": null,
+   "expiry": null,
+   "account": null,
+   "state": "trimmed",
+   "qty_remaining": null,
+   "marks": [
+    {
+     "ts": "2026-10-30 13:03:41",
+     "trim": 0.8
+    }
+   ],
+   "note": "held position synthesized from stream reference (entry basis in screenshots)",
+   "closed_ts": null
+  }
+ ]
+}

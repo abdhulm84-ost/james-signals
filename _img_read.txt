@@ -1,0 +1,1 @@
+Read this trading image. Return ONLY a JSON object with: {"text_on_image": "any message/annotation painted on it", "chart": "what the chart shows (ticker, price, timeframe, key levels)", "type": "chart|position_screen|order_ticket"}

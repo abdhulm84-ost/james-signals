@@ -1,0 +1,1 @@
+{"underlying": "AN", "instrument": "AN 175.000 P 11/20/26", "direction": "long", "qty": 2, "expiry": "2026-11-20", "credit": null, "fill_price": 2.1, "account": null, "pct": null, "strikes": [175.0, 185.0], "structure": "vertical", "risk": null, "reward": null, "pnl": -1900, "message_on_image": null, "chart_levels": null}

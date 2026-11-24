@@ -1,0 +1,1 @@
+{"instrument": "SPX500", "direction": "short", "action": "entry", "entry": 3.8, "stop": null, "targets": [], "confidence": 75, "horizon": "intraday", "option": {"underlying": "SPX", "strike": 7640.0, "right": "put", "expiry": null}, "trim": null, "rationale": "SPXW 7640/7630 puts short at credit 3.80, 0DTE 10/26 expiration"}
