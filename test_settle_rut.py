@@ -30,12 +30,18 @@ def check(name, cond, why=""):
         FAILS.append(name)
 
 
+_past = datetime.datetime.now() - datetime.timedelta(days=2)
 ROW = {"ts": (datetime.datetime.now() - datetime.timedelta(days=1))
-       .strftime("%Y-%m-%d %H:%M"),   # D40: within the 3-day settle window
+       .strftime("%Y-%m-%d %H:%M"),   # D40: park age inside the 3-day window
        "msg_id": "4540T", "underlying": "RUTW",
        "structure": "", "body": "", "wing_low": "", "wing_high": "",
        "width": "", "reason": "thin cushion, parked",
-       "raw": "Sell RUT 2665P n Buy 2655P n collect $440 for today"}
+       "raw": f"Sell RUT 2665P n Buy 2655P n collect $440 for "
+              f"{_past.month}/{_past.day}"}
+       # D40 (11-25 run): the fixture date is ALWAYS 2 days past — "for
+       # today" resolved past the 3-day settle window at some hours (and
+       # us_session_at maps post-close stamps to the NEXT session), which
+       # made 6 checks false-fail. Explicit dynamic past date, never today.
 
 # seams (every network edge stubbed — the suite is offline)
 _o_td, _o_lse = jp._tradier_daily_close, jp._lse_index_close
@@ -110,7 +116,10 @@ try:
     jp._CLOSE_SRC.clear()
     jp._tradier_daily_close = lambda s, d: None
     jp._lse_index_close = lambda s, d: None
-    o5 = jp.park_outcome(dict(ROW, ts="2026-11-16 10:00", msg_id="4335T"))
+    _old = datetime.datetime.now() - datetime.timedelta(days=10)
+    o5 = jp.park_outcome(dict(ROW, ts="2026-11-16 10:00", msg_id="4335T",
+                              raw=f"for {_old.month}/{_old.day}".join(
+                                  ["Sell RUT 2665P n Buy 2655P n collect $440 ", ""])))
     check("D142: nothing anywhere past 3 days -> unsettleable (no fiction)",
           o5 is not None and o5["verdict"] == "unsettleable: no close print",
           str(o5 and o5.get("verdict")))

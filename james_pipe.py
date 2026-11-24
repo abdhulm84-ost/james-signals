@@ -2515,7 +2515,16 @@ def text_is_naked_short(text):
     if not _si.OPTION_RE.search(text or ""):
         return False
     if _si.is_spread_language(text):
-        return False
+        # D158 (2026-11-25): 'n'-joined legs are only a SPREAD when a leg is
+        # a BUY — 'Selling QQQ 637C n 638C' is TWO shorts (undefined risk)
+        # and must not ride the vertical class. Two slipped through on
+        # 11-24 as "spreads" and booked with NO stop (closed by hand).
+        try:
+            _tl, _fl, _cr = text_struct(text)
+        except Exception:
+            _tl = []
+        _acts = [str(l.get("action") or "").lower()[:1] for l in _tl]
+        return bool(_tl) and "b" not in _acts and _acts.count("s") >= 2
     return _si.direction(text) == "short"
 
 
@@ -2538,6 +2547,15 @@ def is_explicit_close(text):
 ACTION_VERB = re.compile(
     r"\b(trim|cut|book(?:ed|ing)?|close(?:s|d|ing)?|cover(?:ed|ing)?|"
     r"tak(?:e|ing)|took|reduce(?:d|s)?|exit(?:s|ed|ing)?)\b", re.I)
+
+
+# D159 (2026-11-25): 'for today' / 'for tomorrow' ARE date statements — the
+# D151 expiry-guess and conflict guards must not read them as "no date"
+# (they false-alarmed on 4619 'for today' and on 4576's image twin).
+_DATE_STATED = re.compile(
+    r"\b\d{1,2}/\d{1,2}\b|\b\d{4}-\d{2}-\d{2}\b|"
+    r"\b(?:today|tomorrow|tonight|mon(?:day)?|tues?(?:day)?|"
+    r"wed(?:nesday)?|thurs?(?:day)?|fri(?:day)?)\b", re.I)
 
 
 def non_entry_class(text):
@@ -4760,8 +4778,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
                 # resolver's next-Friday FALLBACK is not "his text" (4576: an
                 # image twin with no date false-alarmed against 11/24).
                 _tx = None
-                if re.search(r"\b\d{1,2}/\d{1,2}\b|\b\d{4}-\d{2}-\d{2}\b",
-                             text or ""):
+                if _DATE_STATED.search(text or ""):
                     _tx = _signal_expiry(None, text, asof=None)
                 if _tx and pos.get("expiry") and \
                         str(_tx)[:10] != str(pos.get("expiry"))[:10]:
@@ -4850,8 +4867,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # way while his text twin said "for 11/24" and his exit said "today's n
     # tomorrow" (the scope decision then kept a wrong-contract position).
     # A guessed expiry must be LOUD and recorded on the trade.
-    if expiry and not norm.get("expiry") and not re.search(
-            r"\b\d{1,2}/\d{1,2}\b|\b\d{4}-\d{2}-\d{2}\b", text or ""):
+    if expiry and not norm.get("expiry") and not _DATE_STATED.search(text or ""):
         norm["expiry_guessed"] = True
         push("⚠️ EXPIRY GUESSED (msg %s) — no date in text or image; booked "
              "%s via the next-Friday fallback. Verify — exit scope will "
@@ -4951,6 +4967,18 @@ def open_multileg_tradier(norm, text, msg_id, st):
                             f"{_fl_g:.2f} at spot {_spot_g:g} — post-move paste")
                 save_state(st)
                 return
+    # D158 (2026-11-25): an all-sells package is NOT a spread — 'Selling QQQ
+    # 637C n 638C' is two naked shorts (undefined risk). Refuse at entry.
+    if len(legs_raw) >= 2 and text_is_naked_short(text):
+        push("🛑 NAKED PACKAGE (msg %s) — every leg is a SELL (undefined "
+             "risk); refused at entry (D158)." % msg_id, st)
+        ledger_row({**norm, "event": "PARKED", "msg_id": msg_id,
+                    "reason": "naked package — all legs sell, undefined "
+                              "risk (D158)", "raw": (text or "")[:80]})
+        park_signal(norm, msg_id, text,
+                    "naked package — all legs sell, undefined risk (D158)")
+        save_state(st)
+        return
     # D153 (entry-confidence advisory, LSE-flow entry half — unparked
     # 2026-11-24): score every multileg entry at the price we can GET
     # (slippage vs his number, quality at market, LSE flow vs stance).
@@ -5361,12 +5389,16 @@ def open_multileg_tradier(norm, text, msg_id, st):
     save_state(st)
 
 
+_LEDGER_MSGS = set()      # D157: which msg_ids have ANY terminal record
+
+
 def ledger_row(row):
     # D41: the ts column went out blank on 3,078 of 3,087 rows — callers omit
     # it and row.get fell through to "", so every ts-window query silently
     # returned nothing. Stamp it when missing; caller-supplied ts still wins.
     row = dict(row)
     row.setdefault("ts", now())
+    _LEDGER_MSGS.add(str(row.get("msg_id")))
     _led = LEDGER
     if _is_test_run() and _led.name == "signals.csv":
         _led = _led.parent / "signals.test.csv"   # D132: suite writes stay out
@@ -7790,6 +7822,14 @@ def _process_message_inner(text, msg_id, msg_dt, photo, st, stale=False):
         save_state(st)
         return
     _parse_trade(text, msg_id, photo, st, tries=0, stale=stale)
+    # D157 (2026-11-25): NO MESSAGE MAY GO SILENT — msg 4594 ("35%") was
+    # queued, processed, and left NO terminal record at all. If nothing
+    # logged for this id through any path, write the record now.
+    if str(msg_id) not in _LEDGER_MSGS:
+        ledger_row({"event": "SILENT", "msg_id": msg_id,
+                    "reason": "no terminal record after parse (D157 guard)",
+                    "raw": (text or "")[:80]})
+        save_state(st)
 
 
 def _exit_fast(text, st):
