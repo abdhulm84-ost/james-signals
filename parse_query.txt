@@ -1,3 +1,4 @@
 Parse this raw Telegram trading signal into the JSON trade card defined by your charter (AGENTS.md in this directory). Respond with ONLY the JSON object.
 
 RAW SIGNAL:
+Sell SPX 7735C n Buy 7745C n collect $550 for today

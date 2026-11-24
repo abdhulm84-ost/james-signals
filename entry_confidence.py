@@ -105,15 +105,24 @@ def _stance(legs, direction):
     """Our position's market stance from its legs: short put spread = bullish,
     short call spread = bearish, long call = bullish, long put = bearish."""
     try:
-        legs = [l for l in (legs or []) if getattr(l, "strike", None)
-                or (isinstance(l, dict) and l.get("strike"))]
+        legs = [l for l in (legs or [])
+                if getattr(l, "strike", None)
+                or (isinstance(l, dict) and l.get("strike"))
+                or (isinstance(l, (list, tuple)) and len(l) >= 3)]
         if not legs:
             return ""
         l0 = legs[0]
-        right = str(l0.get("right") if isinstance(l0, dict)
-                    else getattr(l0, "right", ""))[:1].lower()
-        act = str(l0.get("action") if isinstance(l0, dict)
-                  else getattr(l0, "action", ""))[:1].lower()
+        # legs appear as dicts (parser), tuples (book: (strike, right, action))
+        # or objects — read right/action from whichever
+        if isinstance(l0, dict):
+            right = str(l0.get("right") or "")[:1].lower()
+            act = str(l0.get("action") or "")[:1].lower()
+        elif isinstance(l0, (list, tuple)) and len(l0) >= 3:
+            right = str(l0[1])[:1].lower()
+            act = str(l0[2])[:1].lower()
+        else:
+            right = str(getattr(l0, "right", "") or "")[:1].lower()
+            act = str(getattr(l0, "action", "") or "")[:1].lower()
         short = act == "s" or str(direction).lower() == "short"
         if right == "p":
             return "BULLISH" if short else "BEARISH"
@@ -222,6 +231,89 @@ def advise(norm, text, msg_id, st, under=None, legs=None, tcredit=None,
     except Exception:
         pass
     return out
+
+
+def flow_exit_pass(st):
+    """D154 — the EXIT half (unparked 2026-11-24): flow flip exits LOSERS
+    only, never winners. For each open option position (RTH, past min-hold,
+    past cooldown): if the LSE flow side is HARD against our stance AND the
+    position is under water, close it through the normal close path (the
+    D137 limits + D140 anchor still govern the fill). A winner with flow
+    against it is only noted — cutting winners is the pattern flip we guard
+    against (PATTERN rule). Config switch flow_exit_enabled=false stops all
+    of it instantly (rollback = this switch, or git tag v1-entry-confidence)."""
+    try:
+        import james_pipe as jp
+        cfg = jp.CFG
+        if not cfg.get("flow_exit_enabled", True):
+            return
+        if not jp.market_open_now():
+            return
+        min_hold = float(cfg.get("flow_exit_min_hold_s", 600))
+        cooldown = float(cfg.get("flow_exit_cooldown_s", 1800))
+        now = time.time()
+        for tid, t in list((st.get("open") or {}).items()):
+            try:
+                if not isinstance(t, dict):
+                    continue
+                if str(t.get("status")) != "open_tradier":
+                    continue
+                if not (t.get("legs") or t.get("opt_id")):
+                    continue
+                # min-hold: never flow-exit a position younger than the
+                # window the flow evidence even covers
+                try:
+                    opened = time.mktime(time.strptime(
+                        str(t.get("opened"))[:19], "%Y-%m-%d %H:%M:%S"))
+                except (ValueError, TypeError):
+                    opened = now
+                if now - opened < min_hold:
+                    continue
+                nxt = float(t.get("_flow_next") or 0)
+                if now < nxt:
+                    continue
+                t["_flow_next"] = now + cooldown
+                under = t.get("opt_underlying") or t.get("underlying") \
+                    or t.get("symbol") or ""
+                if not _budget_take():
+                    return
+                side, _det, _age = flow_side(under)
+                if not side or side == "MIXED":
+                    continue
+                stance = _stance(t.get("legs"), t.get("direction"))
+                if not stance or side == stance:
+                    continue
+                # under water? (only LOSERS get flow-exited)
+                mark = None
+                try:
+                    mark = jp.spread_mark(t) if t.get("legs") else jp.opt_mark(t)
+                except Exception:
+                    mark = None
+                entry = float(t.get("entry") or 0)
+                if not mark or not entry:
+                    continue
+                losing = (mark > entry) if str(t.get("direction")) == "short" \
+                    else (mark < entry)
+                if not losing:
+                    # flow against but WINNING — note only, let it run
+                    t.setdefault("flow_notes", []).append(
+                        {"ts": now, "note": f"flow {side} vs {stance} "
+                                            f"but in profit — held"})
+                    continue
+                jp.ledger_row({**t, "event": "FLOWEXIT", "msg_id":
+                               tid, "reason":
+                               f"flow {side} vs our {stance}, under water "
+                               f"(mark {mark:g} vs entry {entry:g}) — closed"})
+                jp.push("🌊 FLOW EXIT (%s %s): flow %s vs our %s stance and "
+                        "under water (mark %g vs entry %g) — closing the "
+                        "loser; winners are never flow-cut." % (
+                            tid, t.get("instrument"), side, stance,
+                            mark, entry), st)
+                jp.close_trade(t, mark, "flow flip (D154)", st)
+            except Exception:
+                continue          # one bad position never blocks the pass
+    except Exception:
+        pass                       # the advisor must never disturb manage
 
 
 def main(argv=None):

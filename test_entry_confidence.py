@@ -99,8 +99,9 @@ check("source: multileg entry path advises (D153 hook)",
       "_ec.advise(norm" in src)
 check("source: single entry path advises (D153 hook)",
       "_ec.advise(card" in src)
-check("source: advisor never gates — hooks are try/except-wrapped",
-      src.count("import entry_confidence as _ec") == 2)
+check("source: both ENTRY hooks advise and never gate",
+      src.count("_ec.advise(") == 2
+      and src.count("import entry_confidence as _ec") >= 2)
 
 jp.spread_credit_mid = _RCM
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")

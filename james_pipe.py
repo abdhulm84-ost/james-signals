@@ -6844,6 +6844,14 @@ def manage_once(st):
         settle_expired(st)
     except Exception as e:
         log(f"expiry settle failed: {type(e).__name__}: {e}")
+    # D154: flow-flip pass — exits LOSERS the tape has turned against,
+    # never winners (the pattern shape is the whole edge). Advisory-grade
+    # trigger, normal close path: D137 limits + D140 anchor still govern.
+    try:
+        import entry_confidence as _ec
+        _ec.flow_exit_pass(st)
+    except Exception as e:
+        log(f"flow-exit pass failed: {type(e).__name__}: {e}")
     for t in list(st.get("open", {}).values()):
         if t["status"] == "pending" and t.get("opt_id"):
             # resting BUY: check the fill; cancel if it goes stale
