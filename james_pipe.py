@@ -7811,12 +7811,19 @@ def _exit_fast(text, st):
     t = (text or "").strip()
     if not t:
         return None
-    try:
-        from signal_intent import classify
-        if classify(t) not in ("exit", "trim"):
+    # D144 (built 2026-11-24, user "yep do it"): 'Nth target done' is HIS
+    # exit word at target N (4526/4541/4572 all went narrative before this).
+    # It skips the classify gate (D126 reads it as non-command) but takes the
+    # SAME scope tail: named ticker/family/strikes, else the single FILLED
+    # instrument; 2+ filled or none -> brain/narrative, never guess.
+    _td = bool(re.search(r"\b\d(?:st|nd|rd|th)\s+target\s+done", t, re.I))
+    if not _td:
+        try:
+            from signal_intent import classify
+            if classify(t) not in ("exit", "trim"):
+                return None
+        except Exception:
             return None
-    except Exception:
-        return None
     if scope_instrument(t) or scope_instruments(t) or scope_family(t) or text_strikes(t):
         return ""
     _inss = {}

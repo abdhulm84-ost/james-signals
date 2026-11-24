@@ -14,6 +14,7 @@ the source in the verdict, and a cached None now re-fetches.
 
 Run: python test_settle_rut.py   (exit 0 = green)
 """
+import datetime
 import pathlib
 import sys
 
@@ -29,7 +30,9 @@ def check(name, cond, why=""):
         FAILS.append(name)
 
 
-ROW = {"ts": "2026-11-20 15:13", "msg_id": "4540T", "underlying": "RUTW",
+ROW = {"ts": (datetime.datetime.now() - datetime.timedelta(days=1))
+       .strftime("%Y-%m-%d %H:%M"),   # D40: within the 3-day settle window
+       "msg_id": "4540T", "underlying": "RUTW",
        "structure": "", "body": "", "wing_low": "", "wing_high": "",
        "width": "", "reason": "thin cushion, parked",
        "raw": "Sell RUT 2665P n Buy 2655P n collect $440 for today"}
