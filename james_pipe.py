@@ -2259,7 +2259,11 @@ def book_tradier_close(t, fill_px, st):
 
 def check_tradier_close(t, st):
     """Reconcile a resting Tradier close: book on fill, revert on cancel/reject."""
-    st_close, fill = _tradier_close_status(t.get("close_order_id"))
+    try:
+        st_close, fill = _tradier_close_status(t.get("close_order_id"))
+    except Exception as e:
+        log(f"close status check failed {t.get('id')}: {type(e).__name__}")
+        return
     if st_close is None:
         return
     s = st_close.upper()
@@ -2275,6 +2279,38 @@ def check_tradier_close(t, st):
         push(f"⚠️ CLOSE {st_close} {t['instrument']} {t['id']} — position stays "
              f"open; retrying on next exit trigger", st)
         save_state(st)
+    else:
+        # D155 (2026-11-24, incident TL4567): a NON-terminal order can go
+        # quiet forever — the D137 market-escape was placed at 17:19 ET
+        # (after the options close) and the sandbox holds such orders "open"
+        # without ever routing or expiring them, stranding the position in
+        # close_pending while the mark recovered 15.50 -> 7.15. Same
+        # treatment as an expired order: cancel the zombie and revert to
+        # open so the stop/targets re-arm on the LIVE market.
+        try:
+            _age = time.time() - float(t.get("lim_at") or 0)
+        except (TypeError, ValueError):
+            _age = 0
+        if _age > 1800:
+            try:
+                _TRADIER().cancel(t.get("close_order_id"))
+            except Exception:
+                pass                    # cancel best-effort; revert regardless
+            t.pop("close_order_id", None)
+            t.pop("lim_at", None)
+            t.pop("lim_refresh", None)
+            t.pop("_lim_escape", None)
+            t["status"] = ("open_tradier_stock"
+                           if t.get("executor") == "tradier_stock"
+                           else "open_tradier")
+            t["fill_note"] = ("close order went quiet >30m — zombie cancelled, "
+                              "position reverted, stop re-armed (D155)")
+            ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
+            log(f"D155 revive {t['id']}: zombie close cancelled, back to open")
+            push(f"🔁 CLOSE REVIVED {t['instrument']} {t['id']} — the exit "
+                 f"order went quiet >30m; back to open with the stop/targets "
+                 f"re-armed (D155).", st)
+            save_state(st)
 
 
 def close_option(t, exit_premium, qty_close, reason, st):
