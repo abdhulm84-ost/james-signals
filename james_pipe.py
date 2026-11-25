@@ -8650,7 +8650,14 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
     sym = map_symbol(norm["instrument"]) or norm["instrument"]
     fam = scope_family(text)          # family of the CLOSED object, verb-anchored
     named = set(text_strikes(text))   # named strikes = positions in scope
-    if norm.get("img_strikes"):       # ...and the position on the screenshot
+    # D162 (2026-11-26, msg 4666): the TEXT's strikes are the INSTRUCTION.
+    # '40% take gains on 75/90 bull puts' names the 7075/7090 while the
+    # attached shot showed the 7085/7070 — the union let the shot's strikes
+    # satisfy the "all strikes named" check and bound the WRONG position
+    # (closed at the local worst: -$90 vs his +$1,440 held). The image names
+    # the object ONLY when the text names no strikes (a bare 'Pl book gains'
+    # beside a position shot IS that shot).
+    if not named and norm.get("img_strikes"):
         named |= {float(x) for x in norm["img_strikes"]}
     uset = {_canon_underlying(x) for x in (scope_instruments(text) |
                                            ({norm["instrument"]} if norm["instrument"] else set()))}
