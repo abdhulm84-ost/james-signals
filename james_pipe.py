@@ -2528,6 +2528,32 @@ def text_is_naked_short(text):
     return _si.direction(text) == "short"
 
 
+def replica_wings(legs_raw, under=None):
+    """D160 (2026-11-25): bound an all-sells PAIR with one cheap wing per short
+    leg (user: "we can't skip the class forever — build cheap protection, it is
+    okay to have -150 instead of a huge dent"). 'Selling QQQ 637C n 638C'
+    becomes two verticals (637/640 + 638/641 at W=3): the class trades again
+    with a hard loss cap of about (2*W - net_credit) x 100 instead of
+    unbounded (the luck-probe flip test: same-day range = -$3,671). CALL wings
+    sit ABOVE their short (cap the rip); PUT wings BELOW (cap the drop).
+    Returns the extended legs, or None when the replica cannot fit the
+    venue's 4-leg limit (3+ sells -> 6 legs) — then the D158 refusal stands."""
+    sells = [l for l in (legs_raw or [])
+             if str(l.get("action") or "").lower()[:1] == "s"]
+    if len(legs_raw or []) != 2 or len(sells) != 2:
+        return None                      # pairs only; 3+ sells cannot be capped in 4 legs
+    _mx = max(float(l["strike"]) for l in sells)
+    _key = "naked_replica_wing_idx" if _mx >= 1000 else "naked_replica_wing"
+    w = float(CFG.get(_key, 8.0 if _mx >= 1000 else 3.0))
+    wings = []
+    for l in sells:
+        _k = float(l["strike"])
+        _r = str(l.get("right") or "call").lower()
+        _wk = _k + w if _r[:1] == "c" else _k - w
+        wings.append({"action": "buy", "strike": round(_wk, 1), "right": _r})
+    return [dict(l) for l in (legs_raw or [])] + wings
+
+
 def is_explicit_close(text):
     """An EXIT instruction that names legs (L27: 'Sell to Close 7730P n Buy to close
     7735P'). The verbs (sell/buy) make it look like an entry, but 'to close' marks
@@ -4761,7 +4787,11 @@ def open_multileg_tradier(norm, text, msg_id, st):
             pst = str(pos.get("status", ""))
             if not (pst.startswith("open") or pst == "pending_entry"):
                 continue
-            if _legs_sig(pos.get("legs")) != sig:
+            # D160: a replica books 4 legs (sells + wings) while the re-send
+            # text still names only the 2 sells — match either signature or a
+            # second bounded pair opens on the same message family.
+            if (_legs_sig(pos.get("legs")) != sig
+                    and _legs_sig(pos.get("replica_of")) != sig):
                 continue
             if _add_language(text):
                 add_target = tid
@@ -4968,17 +4998,55 @@ def open_multileg_tradier(norm, text, msg_id, st):
                 save_state(st)
                 return
     # D158 (2026-11-25): an all-sells package is NOT a spread — 'Selling QQQ
-    # 637C n 638C' is two naked shorts (undefined risk). Refuse at entry.
+    # 637C n 638C' is two naked shorts (undefined risk).
+    # D160 (2026-11-25): the class trades again, BOUNDED — one cheap wing per
+    # short leg turns the pair into two verticals and the loss cap becomes
+    # about (2*W - net credit) x 100 (the luck-probe flip test showed the
+    # naked version risked $3,671 on the same day's own range to win $558).
+    # The order limit is repriced to the REPLICA's own chain mid — his collect
+    # number prices the naked pair, not the winged one. No chain mid = the
+    # D158 refusal stands (never send an unpriced synthetic package). The
+    # original legs are kept as replica_of so a re-send still dedupes.
     if len(legs_raw) >= 2 and text_is_naked_short(text):
-        push("🛑 NAKED PACKAGE (msg %s) — every leg is a SELL (undefined "
-             "risk); refused at entry (D158)." % msg_id, st)
-        ledger_row({**norm, "event": "PARKED", "msg_id": msg_id,
-                    "reason": "naked package — all legs sell, undefined "
-                              "risk (D158)", "raw": (text or "")[:80]})
-        park_signal(norm, msg_id, text,
-                    "naked package — all legs sell, undefined risk (D158)")
-        save_state(st)
-        return
+        _rw = replica_wings(legs_raw, under) \
+            if CFG.get("naked_replica_enabled", True) else None
+        _rmid = spread_credit_mid(under, expiry, _rw) if _rw else None
+        if _rw and _rmid and _rmid > 0:
+            norm["replica_of"] = [(float(l["strike"]),
+                                   str(l.get("right") or "call").lower(),
+                                   str(l.get("action")).lower())
+                                  for l in legs_raw if l.get("strike")]
+            legs_raw = _rw
+            norm["spread"] = {"type": "credit", "legs": legs_raw,
+                              "source": "replica"}
+            tcredit = _rmid
+            norm["entry"] = _rmid
+            norm["credit_fixed"] = True
+            _w_dist = abs(max(float(l["strike"]) for l in _rw
+                              if str(l.get("action")).lower()[:1] == "b")
+                          - max(float(l["strike"]) for l in _rw
+                                if str(l.get("action")).lower()[:1] == "s"))
+            _rcap = round(max(2 * _w_dist - _rmid, 0.0), 2) * 100
+            push("🛡️ NAKED REPLICA (msg %s) — all-sells pair traded BOUNDED "
+                 "(D160): 1 wing per short leg, loss now capped near $%d "
+                 "instead of unbounded. Net credit %.2f at the chain mid."
+                 % (msg_id, int(max(_rcap, 0)), _rmid), st)
+            ledger_row({**norm, "event": "REPLICA", "msg_id": msg_id,
+                        "reason": "naked pair bounded with wings, net credit "
+                                  "%.2f (D160)" % _rmid,
+                        "raw": (text or "")[:80]})
+            log(f"multileg msg {msg_id}: naked pair -> replica, net credit "
+                f"{_rmid:g}")
+        else:
+            push("🛑 NAKED PACKAGE (msg %s) — every leg is a SELL (undefined "
+                 "risk); refused at entry (D158)." % msg_id, st)
+            ledger_row({**norm, "event": "PARKED", "msg_id": msg_id,
+                        "reason": "naked package — all legs sell, undefined "
+                                  "risk (D158)", "raw": (text or "")[:80]})
+            park_signal(norm, msg_id, text,
+                        "naked package — all legs sell, undefined risk (D158)")
+            save_state(st)
+            return
     # D153 (entry-confidence advisory, LSE-flow entry half — unparked
     # 2026-11-24): score every multileg entry at the price we can GET
     # (slippage vs his number, quality at market, LSE flow vs stance).
@@ -5293,6 +5361,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
                 "expiry": expiry, "status": "open_tradier", "executor": "tradier",
                 "order_id": ex.order_id, "k": 1.0,
                 "legs": _ml_legs,
+                "replica_of": norm.get("replica_of"),
                 "structure": "fly" if len(legs) >= 4 else "vertical",
                 "opened": now(), "fill_note": ex.reason, "pnl": None,
                 "exit_price": None, "exit_ts": None, "targets": [],

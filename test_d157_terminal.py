@@ -37,7 +37,9 @@ check("D158: a single naked short still reads naked (class intact)",
 check("D158: long options are never naked",
       jp.text_is_naked_short("buy GLW 130C at 5.4") is False)
 
-# the gate parks the package before any order
+# the gate parks the package before any order (D160: run this with the
+# replica DISABLED — the refusal fallback; the replica path is
+# test_d160_replica.py)
 PLACED, PUSHES, LEDGER = [], [], []
 jp.save_state = lambda st: None
 jp.push = lambda t, s: PUSHES.append(t)
@@ -46,6 +48,7 @@ jp._load_book = lambda: jp.Book()
 jp._save_book = lambda b: None
 jp._under_quote = lambda u: 638.0
 jp.spread_credit_mid = lambda *a, **k: 4.3
+jp.CFG["naked_replica_enabled"] = False
 
 
 class _FakeTradier:
@@ -74,6 +77,7 @@ check("D158: naked pair is REFUSED at entry (no order placed)",
 check("D158: refusal parks with the D158 reason",
       any(r.get("event") == "PARKED" and "D158" in str(r.get("reason"))
           for r in LEDGER), str(LEDGER[-1:]))
+jp.CFG["naked_replica_enabled"] = True   # default config for the rest
 
 # a real spread still places (regression)
 PLACED.clear(); PUSHES.clear()
