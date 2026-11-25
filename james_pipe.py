@@ -1760,6 +1760,22 @@ def distrust_qty(card, text, msg_id=None):
 
 def open_option_trade(card, msg_id, st, text=None):
     """Option-contract signal -> Tiger paper BUY TO OPEN at James's premium."""
+    # D161 (2026-11-25): same order-door gate as open_multileg_tradier — an
+    # image-attached message must carry entry evidence to open a trade.
+    _img = bool((card or {}).get("message_on_image")
+                or (card or {}).get("img_strikes")
+                or (card or {}).get("img_legs")
+                or (card or {}).get("credit_from_image")
+                or (card or {}).get("img_credit") is not None)
+    if _img and not entry_evidence(text if text is not None
+                                   else (card or {}).get("_raw_text"), card):
+        ledger_row({**(card or {}), "event": "STATUS", "msg_id": msg_id,
+                    "reason": "image without entry language/ticket wording "
+                              "— never an order (D161)",
+                    "raw": (text or "")[:80]})
+        log(f"opt msg {msg_id}: D161 image without entry evidence — status only")
+        save_state(st)
+        return
     cfg, trade, qc = tiger()
     o = dict(card["option"])
     # D153 (entry-confidence advisory): score the single at the price we can
@@ -2490,6 +2506,24 @@ def entry_language(text):
     the pipeline opened a live short. Commands are what make a message an entry."""
     return bool(re.search(r"\b(buy|sell|collect|enter)\w*\b",
                           text or "", re.I))
+
+
+def entry_evidence(text, norm):
+    """D161 (2026-11-25): a message may only OPEN a trade when it carries entry
+    evidence. Msg 4623 was an image-only STATUS shot ('Your position: -12,
+    Average credit $7.20') — the vision card's legs + the shot's credit became
+    TL4623, an entry nobody ordered (cancelled by triage before any fill).
+    Evidence = text-structured legs, a trade command (buy/sell/collect/enter),
+    a strike+premium bracket (AMKR rule), or ticket wording ('TO OPEN') on the
+    image. Same spirit as the D152 shadow gate — applied at the REAL order
+    door. 'a wrong trade is worse than a missed one'."""
+    try:
+        tl, _fl, _cr = text_struct(text)
+    except Exception:
+        tl = []
+    return (bool(tl) or entry_language(text) or has_tradeable_content(text)
+            or bool(re.search(r"\bTO\s+OPEN\b",
+                              str((norm or {}).get("message_on_image") or ""))))
 
 
 def has_tradeable_content(text):
@@ -4516,6 +4550,26 @@ def open_multileg_tradier(norm, text, msg_id, st):
     """Execute a 2-4 leg structure (vertical / fly / condor) as ONE atomic
     Tradier multileg order. Park only if placement fails.
     Verified live: 4-leg iron fly places atomically (Tradier: strategy=condor)."""
+    # D161 (2026-11-25): the ORDER DOOR. An IMAGE-ATTACHED message must carry
+    # entry evidence to open a trade — msg 4623 was a position screenshot
+    # ("Your position: -12, Average credit $7.20") whose vision card became a
+    # resting entry nobody ordered. Image-less card-only spreads keep the 3284
+    # contract (trusted brain geometry, tested). No evidence on an image =
+    # record the status and stop — never an order.
+    _img = bool((norm or {}).get("message_on_image")
+                or (norm or {}).get("img_strikes")
+                or (norm or {}).get("img_legs")
+                or (norm or {}).get("credit_from_image")
+                or (norm or {}).get("img_credit") is not None)
+    if _img and not entry_evidence(text, norm):
+        ledger_row({**(norm or {}), "event": "STATUS", "msg_id": msg_id,
+                    "reason": "image without entry language/ticket wording "
+                              "— never an order (D161)",
+                    "raw": (text or "")[:80]})
+        log(f"multileg msg {msg_id}: D161 image without entry evidence — "
+            f"status only")
+        save_state(st)
+        return
     from james_core import Record as _R, MsgClass as _M, Action as _A, Leg as _L
     sp = norm.get("spread") or {}
     legs_raw = sp.get("legs") or []
