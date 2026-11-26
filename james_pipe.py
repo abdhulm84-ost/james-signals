@@ -6900,6 +6900,21 @@ def manage_armed(st):
             side = "short"
         if not side:
             continue
+        # D164 (2026-11-26): chase guard — fire at the crossed line's
+        # neighbourhood, never at the gap beyond it. B1795442662 entered
+        # 26,803 on a 26,350 trigger (a 450-pt chase) and that distance cost
+        # -$88 when the drop ran. Past the chase band the edge is gone.
+        _trig = pl.get("up") if side == "long" else pl.get("down")
+        _chase = (abs(px - _trig) / _trig * 100) if _trig else 0.0
+        if _chase > float(CFG.get("bb_chase_pct", 0.4)):
+            armed.pop(aid, None)
+            ledger_row({"event": "BRACKET_EXPIRED",
+                        "msg_id": pl.get("msg_id"),
+                        "instrument": pl.get("instrument"),
+                        "reason": f"chase {_chase:.1f}% past the trigger "
+                                  f"{_trig:g} — edge gone, not fired (D164)"})
+            log(f"bracket {aid} skipped — {_chase:.1f}% past trigger {_trig:g}")
+            continue
         ups = sorted(v for v in pl["sr"].values() if v > px)
         dns = sorted((v for v in pl["sr"].values() if v < px), reverse=True)
         # the bracket's own opposite trigger is the stop: short below 28710
@@ -6907,7 +6922,19 @@ def manage_armed(st):
         stop = (pl.get("down") if side == "long" else pl.get("up"))
         if not stop:
             stop = (dns[0] if dns else None) if side == "long"                 else (ups[0] if ups else None)
-        targets = (ups[:2] if side == "long" else dns[:2])
+        # D164: stop buffer — extend the stop BEYOND the thesis line (away
+        # from entry) so a line TOUCH does not evict us (B1795531575 stopped
+        # on the 26,150 tick itself).
+        if stop:
+            _buf = float(CFG.get("bb_stop_buffer_pct", 0.3)) / 100.0
+            stop = stop * (1 - _buf) if side == "long" else stop * (1 + _buf)
+        # D164: ladder target — the exit runs ONE line further than the
+        # nearest (the first line is profit territory, the second is the
+        # exit; the manage closes at targets[0]).
+        if side == "long":
+            targets = [ups[1]] if len(ups) > 1 else ups[:1]
+        else:
+            targets = [dns[1]] if len(dns) > 1 else dns[:1]
         card = {"instrument": pl["instrument"], "direction": side,
                 "entry": px, "stop": stop, "targets": targets,
                 "confidence": 55, "horizon": "intraday",
