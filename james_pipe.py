@@ -2553,7 +2553,9 @@ def leg_position_conflict(legs_raw, expiry, under, st):
     contract, a buy leg with our SHORT. Same contract = same underlying +
     expiry + strike + right (a different expiry is a different contract).
     Returns (trade_id, strike, right, action) of the first collision, else
-    None. A closing (close_pending) position still holds the contract."""
+    None. A closing (close_pending) position still holds the contract; an
+    UNFILLED rest does NOT (D67: unfilled entries are not exposure) and must
+    never block a new package."""
     want = []
     for l in (legs_raw or []):
         try:
@@ -2572,7 +2574,10 @@ def leg_position_conflict(legs_raw, expiry, under, st):
         return None
     u = _canon_underlying(under)
     for tid, t in (st.get("open") or {}).items():
-        if not isinstance(t, dict) or str(t.get("status")) == "closed":
+        if not isinstance(t, dict):
+            continue
+        if str(t.get("status")) in ("closed", "pending_entry", "pending",
+                                    "pending_open"):
             continue
         if (_canon_underlying(t.get("instrument")) != u
                 and _canon_underlying(t.get("symbol")) != u):

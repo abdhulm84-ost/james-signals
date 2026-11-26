@@ -57,6 +57,14 @@ check("D163: different strikes -> no collision",
       jp.leg_position_conflict([{"action": "sell", "strike": 7230.0,
                                  "right": "call"}], EXP, "SPXW",
                                _st_with(HELD_LONG_WING)) is None)
+check("D163: an UNFILLED rest is not a holding — it never blocks",
+      jp.leg_position_conflict(NEW_7200_7210, EXP, "SPXW",
+                               {"open": {"T1": {"id": "T1",
+                                                "instrument": "SPXW",
+                                                "status": "pending_entry",
+                                                "expiry": EXP,
+                                                "legs": list(HELD_LONG_WING)}}})
+      is None)
 
 # ---- 2. the order door: the incident skips with a note ---------------------
 PLACED, PUSHES, LEDGER = [], [], []
