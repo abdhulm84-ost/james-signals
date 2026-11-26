@@ -1819,7 +1819,16 @@ def open_option_trade(card, msg_id, st, text=None):
         ledger_row({**(card or {}), "event": "PLAN", "msg_id": msg_id,
                     "reason": "plan for a later window — not an entry (D168)",
                     "raw": (text or "")[:80]})
-        log(f"opt msg {msg_id}: D168 plan-deferred — recorded, no order")
+        try:
+            import trade_lifecycle as _tlc
+            _inst = (card or {}).get("instrument") or ""
+            if _inst:
+                _tlc.comment_lifecycle(f"LC-{msg_id}", msg_id, _inst,
+                                       f"plan: {(text or '')[:60]}",
+                                       text or "")
+        except Exception:
+            pass
+        log(f"opt msg {msg_id}: D168 plan-deferred — narrative, no order")
         save_state(st)
         return
     # D161 (2026-11-25): same order-door gate as open_multileg_tradier — an
@@ -4728,11 +4737,22 @@ def open_multileg_tradier(norm, text, msg_id, st):
     Tradier multileg order. Park only if placement fails.
     Verified live: 4-leg iron fly places atomically (Tradier: strategy=condor)."""
     # D168 (2026-11-27): a PLAN for a later window is not an entry NOW.
+    # It still falls as NARRATIVE with a lifecycle thread (the user: "this
+    # shud fall as narrative build lifecycle") so later messages can link.
     if plan_deferred(text) and not entry_language(text):
         ledger_row({**(norm or {}), "event": "PLAN", "msg_id": msg_id,
                     "reason": "plan for a later window — not an entry (D168)",
                     "raw": (text or "")[:80]})
-        log(f"multileg msg {msg_id}: D168 plan-deferred — recorded, no order")
+        try:
+            import trade_lifecycle as _tlc
+            _inst = (norm or {}).get("instrument") or ""
+            if _inst:
+                _tlc.comment_lifecycle(f"LC-{msg_id}", msg_id, _inst,
+                                       f"plan: {(text or '')[:60]}",
+                                       text or "")
+        except Exception:
+            pass
+        log(f"multileg msg {msg_id}: D168 plan-deferred — narrative, no order")
         save_state(st)
         return
     # D161 (2026-11-25): the ORDER DOOR. An IMAGE-ATTACHED message must carry
@@ -8522,6 +8542,7 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
     # gate; only a real order ticket ('TO OPEN') may override. The branch
     # still classifies it as narrative and keeps its D119 lifecycle comment.
     if ((norm.get("_pct_status") and not _ticket_open)
+            or (plan_deferred(text) and not entry_language(text))
             or not (entry_language(text) or has_tradeable_content(text)
                     or text_struct(text)[0] or _ticket_open or _sp_unv)):
         cls = non_entry_class(text)

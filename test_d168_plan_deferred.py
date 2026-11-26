@@ -37,6 +37,12 @@ check("D168: an immediate commentary is NOT a deferral (the 3284 contract)",
       jp.plan_deferred("we should make gains with both") is False)
 
 # ---- 2. the order door: the 4698 incident ---------------------------------
+import types
+LC = []
+_fake_lc = types.ModuleType("trade_lifecycle")
+_fake_lc.comment_lifecycle = lambda *a, **k: LC.append(a)
+sys.modules["trade_lifecycle"] = _fake_lc
+
 PLACED, LEDGER = [], []
 jp.save_state = lambda st: None
 jp.push = lambda t, s: None
@@ -86,6 +92,14 @@ check("D168: the 4698 plan never reaches the venue",
       not PLACED and any(r.get("event") == "PLAN" and "D168" in str(r.get("reason"))
                          for r in LEDGER),
       str((len(PLACED), LEDGER[-1:])))
+check("D168: it falls as NARRATIVE with a lifecycle thread",
+      len(LC) == 1 and "plan:" in str(LC[0]), str(LC))
+
+# ---- 1b. the classify routes plans to the narrative branch ----------------
+src = (pathlib.Path(__file__).parent / "james_pipe.py").read_text(
+    encoding="utf-8")
+check("D168: the classify gate routes plan-deferrals to the non-entry branch",
+      "or (plan_deferred(text) and not entry_language(text))" in src)
 
 # ---- 3. a real command still places ---------------------------------------
 PLACED.clear(); LEDGER.clear()
