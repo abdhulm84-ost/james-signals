@@ -802,16 +802,57 @@ def open_trade_tradier_stock(card, msg_id, st, why_bb):
     save_state(st)
 
 
+_CAL_CACHE = None
+
+
+def _market_calendar():
+    """D167 (2026-11-27): the US market calendar (holiday closures + early
+    closes) from us_market_calendar.json. On Thanksgiving the clock functions
+    read a normal Thursday — the venue said 'Market is closed' all day while
+    we chased unfilled orders. The calendar makes the pipeline agree with the
+    venue."""
+    global _CAL_CACHE
+    if _CAL_CACHE is None:
+        _CAL_CACHE = {"closed": set(), "early_close": {}}
+        try:
+            _j = json.loads((HERE / "us_market_calendar.json")
+                            .read_text(encoding="utf-8"))
+            _CAL_CACHE["closed"] = {str(x) for x in (_j.get("closed") or [])}
+            _CAL_CACHE["early_close"] = {
+                str(k): str(v) for k, v in (_j.get("early_close") or {}).items()}
+        except Exception:
+            pass
+    return _CAL_CACHE
+
+
+def market_holiday(d):
+    return (d.isoformat() in _market_calendar()["closed"])
+
+
+def _early_close_et(d):
+    return _market_calendar()["early_close"].get(d.isoformat())
+
+
 def _us_session_bounds(d):
     """(open_utc, close_utc) naive UTC datetimes for the US cash session on
     calendar date d. D117 (2026-11-19): the old code hardcoded 13:30/21:00 UTC
     — the SUMMER (EDT) offset. In winter (EST) 13:30 UTC is 08:30 ET, a full
     hour BEFORE the 09:30 open, so pre-market signals (08:30-09:30 ET) were
-    wrongly counted as in-hours and their retry timer burned early."""
+    wrongly counted as in-hours and their retry timer burned early.
+    D167: early-close days (the day after Thanksgiving, Christmas Eve) end at
+    the calendar's hour, not 16:00."""
     from zoneinfo import ZoneInfo
     et = ZoneInfo("America/New_York")
     open_et = datetime(d.year, d.month, d.day, 9, 30, tzinfo=et)
     close_et = datetime(d.year, d.month, d.day, 16, 0, tzinfo=et)
+    _ec = _early_close_et(d)
+    if _ec:
+        try:
+            _h, _m = _ec.split(":")
+            close_et = datetime(d.year, d.month, d.day, int(_h), int(_m),
+                                tzinfo=et)
+        except (TypeError, ValueError):
+            pass
     return (open_et.astimezone(timezone.utc).replace(tzinfo=None),
             close_et.astimezone(timezone.utc).replace(tzinfo=None))
 
@@ -829,7 +870,7 @@ def open_hours_between(ts):
     end = datetime.now(timezone.utc).replace(tzinfo=None)
     total, d = 0.0, start.date()
     while d <= end.date():
-        if d.weekday() < 5:
+        if d.weekday() < 5 and not market_holiday(d):
             o, c = _us_session_bounds(d)
             a, b = max(start, o), min(end, c)
             if b > a:
@@ -983,22 +1024,33 @@ def us_session_for_today():
     from datetime import timedelta as _td
     n = us_now()
     d = n.date()
-    if n.hour >= 16 or n.weekday() >= 5:
+    if n.hour >= 16 or n.weekday() >= 5 or market_holiday(d):
         d += _td(days=1)
-    while d.weekday() >= 5:                    # skip the weekend
+    while d.weekday() >= 5 or market_holiday(d):   # skip weekends + holidays
         d += _td(days=1)
     return d
 
 
 def market_open_now():
-    """True inside the US cash session (Mon-Fri 09:30-16:00 ET). Signals arrive
-    around the clock including weekends; anything received while this is False
-    must QUEUE — never burn its expiry timer while the venue is shut."""
+    """True inside the US cash session (Mon-Fri 09:30-16:00 ET, or the
+    calendar's early close on half-days). Signals arrive around the clock
+    including weekends; anything received while this is False must QUEUE —
+    never burn its expiry timer while the venue is shut. D167: holidays
+    (Thanksgiving etc.) are closed all day — the clock must agree with the
+    venue, not with the weekday."""
     n = us_now()
-    if n.weekday() >= 5:
+    if n.weekday() >= 5 or market_holiday(n.date()):
         return False
     mins = n.hour * 60 + n.minute
-    return 9 * 60 + 30 <= mins < 16 * 60
+    _close = 16 * 60
+    _ec = _early_close_et(n.date())
+    if _ec:
+        try:
+            _h, _m = _ec.split(":")
+            _close = int(_h) * 60 + int(_m)
+        except (TypeError, ValueError):
+            pass
+    return 9 * 60 + 30 <= mins < _close
 
 
 def next_friday(from_day=None):
