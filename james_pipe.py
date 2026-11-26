@@ -5091,27 +5091,40 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # structural bounds and trade one contract only.
     _ks_g = [float(l["strike"]) for l in legs_raw if l.get("strike")]
     _w_g = (max(_ks_g) - min(_ks_g)) if len(_ks_g) >= 2 else 0
-    if tcredit is not None and _w_g > 0:
+    # D166 (2026-11-26): the guard used to run only when the TEXT carried a
+    # credit — an image-only credit (msg 4685: the shot misread 0.2 against a
+    # chain mid of ~8) sailed through because tcredit was None. The same
+    # mid-repair now covers IMAGE-sourced credits; card-only credits keep
+    # their existing (untouched) path.
+    _cred_g = tcredit
+    if _cred_g is None and (norm.get("credit_from_image")
+                            or norm.get("img_strikes")
+                            or norm.get("message_on_image")):
+        _cred_g = norm.get("entry")
+    if _cred_g is not None and _w_g > 0:
         _mid_g = spread_credit_mid(under, expiry, legs_raw)
         if _mid_g and _mid_g > 0:
-            if abs(tcredit - _mid_g) / _mid_g > 0.25:
-                log(f"multileg msg {msg_id}: credit repaired {tcredit:.2f} -> {_mid_g:.2f} (chain mid)")
-                push("CREDIT REPAIRED (msg %s) read %.2f, chain mid %.2f - sizing and P&L anchor off the mid." % (msg_id, tcredit, _mid_g), st)
+            if abs(float(_cred_g) - _mid_g) / _mid_g > 0.25:
+                log(f"multileg msg {msg_id}: credit repaired {_cred_g:.2f} -> {_mid_g:.2f} (chain mid)")
+                push("CREDIT REPAIRED (msg %s) read %.2f, chain mid %.2f - sizing and P&L anchor off the mid." % (msg_id, _cred_g, _mid_g), st)
                 ledger_row({**norm, "event": "CREDITFIX", "msg_id": msg_id,
-                            "reason": f"credit {tcredit:.2f} -> {_mid_g:.2f} on chain mid",
+                            "reason": f"credit {_cred_g:.2f} -> {_mid_g:.2f} on chain mid",
                             "raw": (text or "")[:80]})
-                tcredit = _mid_g
+                if tcredit is not None:
+                    tcredit = _mid_g
+                else:
+                    norm["entry"] = _mid_g
                 norm["credit_fixed"] = True
-        elif tcredit >= _w_g * 0.95 or tcredit <= 0.01:
-            push("CREDIT IMPLAUSIBLE (msg %s) %.2f on %g wide, no quote to verify - parked." % (msg_id, tcredit, _w_g), st)
+        elif float(_cred_g) >= _w_g * 0.95 or float(_cred_g) <= 0.01:
+            push("CREDIT IMPLAUSIBLE (msg %s) %.2f on %g wide, no quote to verify - parked." % (msg_id, _cred_g, _w_g), st)
             park_signal(norm, msg_id, text,
-                        f"credit {tcredit:.2f} impossible on a {_w_g:g}-wide structure "
+                        f"credit {_cred_g:.2f} impossible on a {_w_g:g}-wide structure "
                         f"and no chain quote to check it")
             save_state(st)
             return
         elif norm.get("credit_from_image"):
             norm["credit_unverified"] = True
-            log(f"multileg msg {msg_id}: image credit {tcredit:.2f} unverified (no chain)")
+            log(f"multileg msg {msg_id}: image credit {_cred_g:.2f} unverified (no chain)")
     # D147 (2026-11-22): a TEXT-stated entry the spot already contradicts is a
     # stale post-move paste, not a typo. Msg 4524 said "buy 7200/7220 for
     # $13.8" while SPX sat 7,242.95 — the package's own floor was 20.00 — so
