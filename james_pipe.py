@@ -2667,6 +2667,28 @@ def is_explicit_close(text):
                           text or "", re.I))
 
 
+def compound_entry_plan(text):
+    """D165 (2026-11-26): an ENTRY carrying its own exit PLAN — msg 4684
+    'Sell SPX 7225C n Buy 7240C n collect $815 for 11/27 - Put a Limit order
+    at 20% to buy back' died as an EXIT (the 'buy back' verb ate the entry;
+    his 15-lot ran, we took nothing). Returns the buy-back profit pct when
+    the text is a FRESH ENTRY (text legs + credit) beside the close phrase;
+    0.0 = compound entry with no % plan; None = a pure close ('Sell to Close
+    X n Buy to close Y', 'Buy back at $450') — the exit path keeps those."""
+    try:
+        tl, _fl, tc = text_struct(text)
+    except Exception:
+        return None
+    if not (len(tl or []) >= 2 and tc):
+        return None
+    acts = [str(l.get("action") or "").lower()[:1] for l in tl]
+    if not ("s" in acts and "b" in acts):
+        return None
+    m = re.search(r"(\d{1,3})\s*%\s*to\s*buy\s+back"
+                  r"|buy\s+back\s+at\s+(\d{1,3})\s*%", text or "", re.I)
+    return float(m.group(1) or m.group(2)) if m else 0.0
+
+
 # D121 (2026-11-19): an EXPLICIT action verb is what separates a management
 # COMMAND from a progress STATUS. '35% on bull puts' (4496) was a status — the
 # real instruction came next ('trim 80%', 4497) — but the bare-% rule closed the
@@ -5510,7 +5532,8 @@ def open_multileg_tradier(norm, text, msg_id, st):
                 "replica_of": norm.get("replica_of"),
                 "structure": "fly" if len(legs) >= 4 else "vertical",
                 "opened": now(), "fill_note": ex.reason, "pnl": None,
-                "exit_price": None, "exit_ts": None, "targets": [],
+                "exit_price": None, "exit_ts": None,
+                "targets": list(norm.get("targets") or []),
                 "stop": _ml_stop,
                 "confidence": norm.get("confidence"), "horizon": norm.get("horizon"),
                 "rationale": norm.get("rationale"), "symbol": under, "bb_ticket": None}
@@ -8548,9 +8571,19 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
     # AND is an exit. The sell/buy verbs make the parser treat it as a spread
     # entry; send it to the exit path first so the close is honoured, not parked.
     if is_explicit_close(text):
-        log(f"msg {msg_id}: explicit close detected -> exit path")
-        handle_exit_update("exit", norm, msg_id, st, text)
-        return
+        # D165 (2026-11-26): a compound ENTRY + exit-plan — the entry wins and
+        # the buy-back becomes its target ('...collect $815 for 11/27 - Put a
+        # Limit order at 20% to buy back'). Pure closes stay exits.
+        _bpct = compound_entry_plan(text)
+        if _bpct is None:
+            log(f"msg {msg_id}: explicit close detected -> exit path")
+            handle_exit_update("exit", norm, msg_id, st, text)
+            return
+        if _bpct and norm.get("entry"):
+            norm["targets"] = [round(float(norm["entry"])
+                                     * (1 - _bpct / 100.0), 2)]
+        log(f"msg {msg_id}: compound entry+exit-plan — the entry wins, "
+            f"buy-back target {norm.get('targets')} (D165)")
     # V2 RISK GATE (james_core): blocks naked/lotto/undefined-risk BEFORE any
     # broker call. Defined-risk structures pass through untouched (balance guard).
     if not risk_gate(norm, text, msg_id, st):
