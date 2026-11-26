@@ -1776,6 +1776,24 @@ def open_option_trade(card, msg_id, st, text=None):
         log(f"opt msg {msg_id}: D161 image without entry evidence — status only")
         save_state(st)
         return
+    # D163 (2026-11-26): same-strike leg collision at the single-leg door too
+    _o1 = card.get("option") or {}
+    _cf = leg_position_conflict(
+        [{"strike": _o1.get("strike"), "right": _o1.get("right"),
+          "action": "buy"}],
+        _o1.get("expiry") or card.get("expiry"),
+        _o1.get("underlying") or card.get("instrument"), st)
+    if _cf:
+        _ctid, _ck, _cr, _ca = _cf
+        push("🛑 LEG COLLISION (msg %s) — the %g%s contract is already held "
+             "the other way (%s); the venue rejects it. Skipped (D163)."
+             % (msg_id, _ck, _cr.upper(), _ctid), st)
+        ledger_row({**(card or {}), "event": "PARKED", "msg_id": msg_id,
+                    "reason": f"leg collision vs open {_ctid} — venue would "
+                              f"reject (D163)", "raw": (text or "")[:80]})
+        log(f"opt msg {msg_id}: leg collision vs {_ctid} — skipped")
+        save_state(st)
+        return
     cfg, trade, qc = tiger()
     o = dict(card["option"])
     # D153 (entry-confidence advisory): score the single at the price we can
@@ -2524,6 +2542,59 @@ def entry_evidence(text, norm):
     return (bool(tl) or entry_language(text) or has_tradeable_content(text)
             or bool(re.search(r"\bTO\s+OPEN\b",
                               str((norm or {}).get("message_on_image") or ""))))
+
+
+def leg_position_conflict(legs_raw, expiry, under, st):
+    """D163 (2026-11-26): the venue REJECTS a leg that opens the opposite side
+    of a contract we already hold — msg 4671's 'Sold 7200C n Bought 7210C'
+    died at Tradier ('Sell short order cannot be placed while you have a
+    current long position') because our open TL4670 held the long 7200C wing.
+    Detect it BEFORE the venue: a sell leg collides with our LONG of the same
+    contract, a buy leg with our SHORT. Same contract = same underlying +
+    expiry + strike + right (a different expiry is a different contract).
+    Returns (trade_id, strike, right, action) of the first collision, else
+    None. A closing (close_pending) position still holds the contract."""
+    want = []
+    for l in (legs_raw or []):
+        try:
+            if isinstance(l, dict):
+                k, r, a = l.get("strike"), l.get("right"), l.get("action")
+            else:
+                k, r, a = l[0], l[1], l[2]
+            k = float(k)
+            r = str(r or "call").lower()[:1]
+            a = str(a or "buy").lower()[:1]
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if k:
+            want.append((k, r, a))
+    if not want:
+        return None
+    u = _canon_underlying(under)
+    for tid, t in (st.get("open") or {}).items():
+        if not isinstance(t, dict) or str(t.get("status")) == "closed":
+            continue
+        if (_canon_underlying(t.get("instrument")) != u
+                and _canon_underlying(t.get("symbol")) != u):
+            continue
+        if str(t.get("expiry") or "") != str(expiry or ""):
+            continue
+        held = []
+        for _l in (t.get("legs") or []):
+            try:
+                if isinstance(_l, dict):
+                    _k, _r, _a = _l.get("strike"), _l.get("right"), _l.get("action")
+                else:
+                    _k, _r, _a = _l[0], _l[1], _l[2]
+                held.append((float(_k), str(_r or "call").lower()[:1],
+                             str(_a or "buy").lower()[:1]))
+            except (TypeError, ValueError, IndexError, KeyError):
+                continue
+        for k, r, a in want:
+            for hk, hr, ha in held:
+                if hk == k and hr == r and a != ha:
+                    return tid, k, r, a
+    return None
 
 
 def has_tradeable_content(text):
@@ -5307,6 +5378,27 @@ def open_multileg_tradier(norm, text, msg_id, st):
                         save_state(st)
                         return
     # PRE-PLACE VALIDATION: catch the 400 causes before the broker sees them
+    # D163 (2026-11-26): same-strike leg collision — the venue rejects a leg
+    # that opens the opposite side of a contract we already hold (msg 4671's
+    # sell-7200C hit our open TL4670 long-7200C wing). Skip with a note; the
+    # venue would refuse the whole package anyway.
+    _cf = leg_position_conflict(legs_raw, expiry, under, st)
+    if _cf:
+        _ctid, _ck, _cr, _ca = _cf
+        push("🛑 LEG COLLISION (msg %s) — %s %g%s opens the opposite side of a "
+             "contract we already hold (%s); the venue rejects it. Skipped "
+             "(D163)." % (msg_id, "sell" if _ca == "s" else "buy", _ck,
+                          _cr.upper(), _ctid), st)
+        ledger_row({**norm, "event": "PARKED", "msg_id": msg_id,
+                    "reason": f"leg collision {_ca}{_ck:g}{_cr} vs open "
+                              f"{_ctid} — venue would reject (D163)",
+                    "raw": (text or "")[:80]})
+        park_signal(norm, msg_id, text,
+                    f"leg collision with {_ctid} (D163) — venue would reject")
+        log(f"multileg msg {msg_id}: leg collision {_ca}{_ck:g}{_cr} vs "
+            f"{_ctid} — skipped")
+        save_state(st)
+        return
     if not under or not _sym_ok(str(under)):
         park_signal(norm, msg_id, text, f"symbol unresolved ({under!r}) — not sent")
         save_state(st)
