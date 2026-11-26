@@ -1812,6 +1812,16 @@ def distrust_qty(card, text, msg_id=None):
 
 def open_option_trade(card, msg_id, st, text=None):
     """Option-contract signal -> Tiger paper BUY TO OPEN at James's premium."""
+    # D168 (2026-11-27): a PLAN for a later window is not an entry NOW.
+    if plan_deferred(text if text is not None else (card or {}).get("_raw_text")) \
+            and not entry_language(text if text is not None
+                                   else (card or {}).get("_raw_text")):
+        ledger_row({**(card or {}), "event": "PLAN", "msg_id": msg_id,
+                    "reason": "plan for a later window — not an entry (D168)",
+                    "raw": (text or "")[:80]})
+        log(f"opt msg {msg_id}: D168 plan-deferred — recorded, no order")
+        save_state(st)
+        return
     # D161 (2026-11-25): same order-door gate as open_multileg_tradier — an
     # image-attached message must carry entry evidence to open a trade.
     _img = bool((card or {}).get("message_on_image")
@@ -2576,6 +2586,23 @@ def entry_language(text):
     the pipeline opened a live short. Commands are what make a message an entry."""
     return bool(re.search(r"\b(buy|sell|collect|enter)\w*\b",
                           text or "", re.I))
+
+
+PLAN_DEFERRED = re.compile(
+    r"\bthis\s+evening\b|\bin\s+the\s+evening\b|\blater\s+today\b|"
+    r"\bafter\s+hours\b|\bafter\s+the\s+close\b|\bwait\s+until\b|"
+    r"(?<!for\s)\btonight\b|\btomorrow\s+(?:morning|evening|night)\b", re.I)
+
+
+def plan_deferred(text):
+    """D168 (2026-11-27): the message PLANS a trade for a later window —
+    msg 4698 'Nice drop on spx, we can make nice gains on 40/60 bear calls
+    this evening' tried to open on a holiday (the venue rejected it; a normal
+    day would have taken a false entry). A deferral ('this evening', 'wait
+    until X') without a trade command = a plan: record it, never order. His
+    expiry forms ('for today/tonight/tomorrow') are NOT deferrals, and a real
+    command ('Sell X n Buy Y n collect') always wins."""
+    return bool(PLAN_DEFERRED.search(text or ""))
 
 
 def entry_evidence(text, norm):
@@ -4700,6 +4727,14 @@ def open_multileg_tradier(norm, text, msg_id, st):
     """Execute a 2-4 leg structure (vertical / fly / condor) as ONE atomic
     Tradier multileg order. Park only if placement fails.
     Verified live: 4-leg iron fly places atomically (Tradier: strategy=condor)."""
+    # D168 (2026-11-27): a PLAN for a later window is not an entry NOW.
+    if plan_deferred(text) and not entry_language(text):
+        ledger_row({**(norm or {}), "event": "PLAN", "msg_id": msg_id,
+                    "reason": "plan for a later window — not an entry (D168)",
+                    "raw": (text or "")[:80]})
+        log(f"multileg msg {msg_id}: D168 plan-deferred — recorded, no order")
+        save_state(st)
+        return
     # D161 (2026-11-25): the ORDER DOOR. An IMAGE-ATTACHED message must carry
     # entry evidence to open a trade — msg 4623 was a position screenshot
     # ("Your position: -12, Average credit $7.20") whose vision card became a
