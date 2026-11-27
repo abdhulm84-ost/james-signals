@@ -47,10 +47,16 @@ check("D160: put wings sit BELOW their shorts (cap the drop)",
 
 rwi = jp.replica_wings([
     {"action": "sell", "strike": 7200.0, "right": "call"},
-    {"action": "sell", "strike": 7205.0, "right": "call"}])
-check("D160: index-scale pairs use the wider wing (+8)",
-      rwi and sorted(float(l["strike"]) for l in rwi) == [7200.0, 7205.0, 7208.0, 7213.0],
-      str(rwi))
+    {"action": "sell", "strike": 7205.0, "right": "call"}], "SPXW")
+check("D160: index-scale pairs use the wider wing (+8), snapped to the grid",
+      rwi and sorted(float(l["strike"]) for l in rwi) == [7200.0, 7205.0, 7210.0, 7215.0],
+      str([l["strike"] for l in (rwi or [])]))
+rwr = jp.replica_wings([
+    {"action": "sell", "strike": 2725.0, "right": "call"},
+    {"action": "sell", "strike": 2740.0, "right": "call"}], "RUTW")
+check("D170: RUTW wings land on the 5-point grid (2735/2750, not 2733/2748)",
+      rwr and sorted(float(l["strike"]) for l in rwr) == [2725.0, 2735.0, 2740.0, 2750.0],
+      str([l["strike"] for l in (rwr or [])]))
 
 check("D160: 3 sells cannot be capped in 4 legs -> None",
       jp.replica_wings([

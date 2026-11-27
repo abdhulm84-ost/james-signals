@@ -1659,8 +1659,11 @@ def opt_underlying(raw):
 
 
 def opt_strike_valid(sym, strike):
-    """SPXW strikes trade on a 5-point grid; ETFs/equities on 1-point."""
-    step = 5 if sym == "SPXW" else 0.5    # equities trade half-point strikes
+    """SPXW/RUTW/NDX strikes trade on a 5-point grid; ETFs/equities on
+    half-points. D170: the D160 replica wings landed on off-grid strikes
+    (RUTW 2733/2748) and the venue answered 'Undefined symbol' — every
+    synthetic strike must snap to the listed grid."""
+    step = 5 if sym in ("SPXW", "RUTW", "NDX") else 0.5
     return round(strike / step) * step
 
 
@@ -2824,6 +2827,9 @@ def replica_wings(legs_raw, under=None):
         _k = float(l["strike"])
         _r = str(l.get("right") or "call").lower()
         _wk = _k + w if _r[:1] == "c" else _k - w
+        # D170: snap the wing to the venue grid (RUTW 2733 = 'Undefined
+        # symbol'; the listed strike is 2735).
+        _wk = opt_strike_valid(under or "", _wk)
         wings.append({"action": "buy", "strike": round(_wk, 1), "right": _r})
     return [dict(l) for l in (legs_raw or [])] + wings
 
