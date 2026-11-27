@@ -53,9 +53,16 @@ check("arming is announced", any("ARMED" in p for p in PUSHED))
 
 jp.manage_once(st)
 check("cross above fires a LONG", FIRED and FIRED[0][0] == "long", str(FIRED))
-check("long stop is the opposite trigger (28710)", FIRED and FIRED[0][1] == 28710.0, str(FIRED))
-check("targets are the resistances above",
-      FIRED and FIRED[0][2] == [28960.0, 29050.0], str(FIRED))
+# D164 (2026-11-26) semantics: the stop sits bb_stop_buffer_pct BEYOND the
+# opposite trigger (a line touch must not evict) and the target runs ONE line
+# further (the second S/R line) — this file predates D164 (last touched at v1)
+# and its unbuffered/all-above expectations went stale; the behaviour is the
+# intended one (test_d164_bb_bracket.py pins it too).
+_buf = float(jp.CFG.get("bb_stop_buffer_pct", 0.3)) / 100.0
+check("long stop = the opposite trigger, buffered BEYOND it (D164)",
+      FIRED and abs(FIRED[0][1] - 28710.0 * (1 - _buf)) < 0.01, str(FIRED))
+check("target = the SECOND resistance line (D164 ladder)",
+      FIRED and FIRED[0][2] == [29050.0], str(FIRED))
 FIRED.clear()
 jp.manage_once(st)
 check("one shot only", not FIRED, str(FIRED))
@@ -66,7 +73,8 @@ Q["v"] = 28700.0
 jp._parse_trade(TXT, "3658", None, st, 0)
 jp.manage_once(st)
 check("cross below fires a SHORT", FIRED and FIRED[0][0] == "short", str(FIRED))
-check("short stop is the opposite trigger (28880)", FIRED and FIRED[0][1] == 28880.0, str(FIRED))
+check("short stop = the opposite trigger, buffered BEYOND it (D164)",
+      FIRED and abs(FIRED[0][1] - 28880.0 * (1 + _buf)) < 0.01, str(FIRED))
 check("short targets are the supports", FIRED and FIRED[0][2] == [28620.0], str(FIRED))
 
 # expiry

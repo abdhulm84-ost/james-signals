@@ -1277,18 +1277,28 @@ check("3614: green level reached -> closes", _cH == ["G1"], str(_cH))
 # multi-date 'of today and tomorrow'
 _cH.clear()
 from datetime import timedelta as _TDx
-_da = jp.us_session_for_today()
-_db = _da + _TDx(days=1)
-while _db.weekday() >= 5:
-    _db += _TDx(days=1)
-stMD = {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0}
-for tid, exp in (("D1", _da.isoformat()), ("D2", _db.isoformat()), ("D3", "2026-12-01")):
-    stMD["open"][tid] = {"id": tid, "instrument": "SPXW", "symbol": "SPXW",
-                         "executor": "tradier", "status": "open_tradier",
-                         "direction": "short", "qty": 1, "entry": 1.0, "expiry": exp,
-                         "legs": [[7600.0, "put", "sell"], [7590.0, "put", "buy"]]}
-jp.handle_exit_update("exit", {"instrument": "SPX500", "direction": "short"}, "MD", stMD,
-                      "book gains on SPX Bull Puts of today and tomorrow")
+from datetime import date as _date
+# D146: pin the clock — this fixture builds "today/tomorrow" from the REAL
+# us_session_for_today(); on a weekend that rolls to the next session and
+# collides with the pinned D3 (12-01), closing all three. The check was
+# written on Friday 11-27; freeze that day so the fixture is deterministic.
+_ust = jp.us_session_for_today
+jp.us_session_for_today = lambda: _date(2026, 11, 27)
+try:
+    _da = jp.us_session_for_today()
+    _db = _da + _TDx(days=1)
+    while _db.weekday() >= 5:
+        _db += _TDx(days=1)
+    stMD = {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0}
+    for tid, exp in (("D1", _da.isoformat()), ("D2", _db.isoformat()), ("D3", "2026-12-01")):
+        stMD["open"][tid] = {"id": tid, "instrument": "SPXW", "symbol": "SPXW",
+                             "executor": "tradier", "status": "open_tradier",
+                             "direction": "short", "qty": 1, "entry": 1.0, "expiry": exp,
+                             "legs": [[7600.0, "put", "sell"], [7590.0, "put", "buy"]]}
+    jp.handle_exit_update("exit", {"instrument": "SPX500", "direction": "short"}, "MD", stMD,
+                          "book gains on SPX Bull Puts of today and tomorrow")
+finally:
+    jp.us_session_for_today = _ust
 check("multi-date: today AND tomorrow close, later date stays",
       set(_cH) == {"D1", "D2"} and "D3" in stMD["open"], str(_cH))
 

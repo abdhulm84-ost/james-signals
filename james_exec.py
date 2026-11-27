@@ -95,6 +95,31 @@ def close_root(trade):
             or trade.get("instrument") or "").split()[0]
     return {"SPX": "SPXW", "NDX": "NDX"}.get(root, root)
 
+
+def _open_side(action) -> str:
+    """D172: leg action -> venue OPEN side. Accepts 'buy'/'b'/'sell'/'s'
+    (the D169 combine stores single letters); anything else REFUSES — a wrong
+    side opens risk, never guess it."""
+    a = str(action or "").strip().lower()[:1]
+    if a == "b":
+        return "buy_to_open"
+    if a == "s":
+        return "sell_to_open"
+    raise ValueError(f"unrecognized leg action {action!r} — refusing (D172)")
+
+
+def _close_side(action) -> str:
+    """D172: leg action -> venue CLOSE side (reversed). Same normalization;
+    anything not clearly buy/sell REFUSES — a wrong close side would ADD to
+    the position instead of covering it."""
+    a = str(action or "").strip().lower()[:1]
+    if a == "s":
+        return "buy_to_close"
+    if a == "b":
+        return "sell_to_close"
+    raise ValueError(f"unrecognized leg action {action!r} — refusing close (D172)")
+
+
 class TradierExecutor:
     """Multi-leg options. Native 2-4 leg orders — the fix for B1 (verticals+flies).
 
@@ -213,7 +238,12 @@ class TradierExecutor:
 
     @staticmethod
     def _side(leg: Leg) -> str:
-        return "buy_to_open" if leg.action == "buy" else "sell_to_open"
+        # D172 (2026-11-28): first-letter normalize + fail closed. The D169
+        # combine stores single-letter codes ('b'/'s'); the old exact
+        # `action == "buy"` sent the buy leg out sell_to_open — TL4715's book
+        # vertical became an unbounded naked pair at the venue (book believed
+        # max -$1,880, true worst ≈ -$13,880 at SPX 7400).
+        return _open_side(leg.action)
 
     def quote_stock(self, sym):
         """Last/bid price for an equity. -> float | None"""
@@ -311,8 +341,11 @@ class TradierExecutor:
                     strike, right, action = float(leg[0]), str(leg[1]), str(leg[2])
                     data[f"option_symbol[{i}]"] = (
                         f"{root}{exp[2:]}{right[0].upper()}{int(round(strike * 1000)):08d}")
-                    data[f"side[{i}]"] = ("buy_to_close" if action == "sell"
-                                          else "sell_to_close")
+                    # D172: the same exact-match bug reversed — 's' != "sell"
+                    # sent sell_to_close on SHORT legs, which the venue refuses
+                    # ("must be placed as a Buy to Cover") — the TL4715
+                    # stuck-close loop: every retry was a wrong-sided close.
+                    data[f"side[{i}]"] = _close_side(action)
                     # the close amount is the whole remaining position, NOT one
                     # leg. A hardcoded 1 here closed one spread out of TL4003's
                     # five and left four live at the broker while the book

@@ -2761,7 +2761,18 @@ def _combine_pending(legs_raw, expiry, under, st, hit_tid, my_entry):
                       if not (b[0] == _s[0] and b[1] == _s[1])]
         if len(mine_out) != 1 or len(theirs_out) != 1:
             return None
-        combo = [{"strike": a[0], "right": a[1], "action": a[2]}
+        # D172 (2026-11-28): emit CANONICAL codes. The single letters above
+        # ('b'/'s') were exact-match poison downstream: james_exec._side
+        # compared action == "buy" and SOLD TL4715's buy leg (book vertical,
+        # venue naked pair) — and the close's `== "sell"` sent sell_to_close
+        # on short legs, which the venue refuses (the stuck-close loop).
+        # Expand back to full words at the source; the venue boundary also
+        # normalizes and refuses anything unrecognized.
+        _RF = {"c": "call", "p": "put"}
+        _AF = {"b": "buy", "s": "sell"}
+        combo = [{"strike": a[0],
+                  "right": _RF.get(a[1], a[1]),
+                  "action": _AF.get(a[2], a[2])}
                  for a in theirs_out + mine_out]
         _e = float(my_entry or 0) + float(t.get("entry") or 0)
         return combo, round(_e, 2), hit_tid
@@ -5461,6 +5472,41 @@ def open_multileg_tradier(norm, text, msg_id, st):
                                  tcredit or norm.get("entry"))
         if _combo:
             _cl, _ce, _victim = _combo
+            # D172 (2026-11-28): the combined legs land AFTER the D158/D160
+            # gate above (which ran on the PRE-combine shape and keyed off the
+            # TEXT — a combo never appears in the text). A combined all-sells
+            # result — a vertical netting against a naked source — is the same
+            # undefined risk. Validate the SHAPE before cancelling the victim:
+            # cap it with the replica (repriced to the winged chain mid) or
+            # refuse with the victim's rest untouched.
+            if _cl and all(str(l.get("action") or "").lower()[:1] == "s"
+                           for l in _cl):
+                _rw2 = (replica_wings(_cl, under)
+                        if CFG.get("naked_replica_enabled", True) else None)
+                _rmid2 = spread_credit_mid(under, expiry, _rw2) if _rw2 else None
+                if not (_rw2 and _rmid2 and _rmid2 > 0 and len(_rw2) <= 4):
+                    push("🛑 NAKED PACKAGE (msg %s) — the COMBINED legs are "
+                         "every-leg-sell; refused (D158/D172). The resting %s "
+                         "stays." % (msg_id, _victim), st)
+                    ledger_row({**norm, "event": "PARKED", "msg_id": msg_id,
+                                "reason": "combined legs all-sells — undefined "
+                                          "risk (D172); victim untouched",
+                                "raw": (text or "")[:80]})
+                    park_signal(norm, msg_id, text,
+                                "combined legs all-sells — undefined risk "
+                                "(D172)")
+                    log(f"multileg msg {msg_id}: combined all-sells — refused "
+                        f"(D172), {_victim} untouched")
+                    save_state(st)
+                    return
+                _cl, _ce = _rw2, _rmid2
+                push("🛡️ COMBINED REPLICA (msg %s) — the combined legs were "
+                     "all-sells; capped with wings at the chain mid %.2f "
+                     "(D160/D172)." % (msg_id, _rmid2), st)
+                ledger_row({**norm, "event": "REPLICA", "msg_id": msg_id,
+                            "reason": "combined all-sells capped with wings, "
+                                      "net credit %.2f (D160/D172)" % _rmid2,
+                            "raw": (text or "")[:80]})
             try:
                 _vt = st.get("open", {}).pop(_victim, None)
                 if _vt and _vt.get("order_id"):

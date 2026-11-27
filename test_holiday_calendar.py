@@ -61,9 +61,24 @@ check("D167: 'for today' on a holiday names the NEXT session (11/27)",
 # ---- 4. session hours: a holiday contributes zero --------------------------
 start = "2026-11-25 22:00:00"                     # across the holiday
 jp.us_now = lambda: at(2026, 11, 26, 12, 0)
-_h = jp.open_hours_between(start)
+# D146: open_hours_between ends at datetime.now() — the RAW clock, not
+# us_now() — so freeze it here. The check passed on 11-27 while Friday's
+# half-day session was still open (the tail counted < 2h) and rolled to
+# 3.50h = Friday's full half-day the next day. A date-window fixture must
+# pin EVERY clock it depends on.
+class _DTpin(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        r = cls(2026, 11, 26, 12, 0)
+        return r.replace(tzinfo=tz) if tz else r
+_jp_dt = jp.datetime
+jp.datetime = _DTpin
+try:
+    _h = jp.open_hours_between(start)
+finally:
+    jp.datetime = _jp_dt
 check("D167: open-hours across Thanksgiving counts none of the holiday",
-      abs(_h - 1.5) < 0.2 or _h < 2.0, f"{_h:.2f}h (Wed 22:00-24:00 UTC window)")
+      _h < 0.1, f"{_h:.2f}h (Wed 22:00 -> frozen Thu 12:00 UTC)")
 
 # ---- 5. early-close bounds -------------------------------------------------
 o, c = jp._us_session_bounds(datetime.date(2026, 11, 27))
