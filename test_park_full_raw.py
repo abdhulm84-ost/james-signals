@@ -37,6 +37,9 @@ jp.park_signal({"instrument": "SPX", "direction": "short", "entry": None, "qty":
                 "confidence": 60, "horizon": "day", "rationale": "x"},
                "3469t", LONG, "structure-labelled test")
 row = list(csv.DictReader(tmp.open(encoding="utf-8")))[0]
+# D40: pin the fixture clock — the row ts feeds us_session_at(asof) and
+# after the US close the asof rolls the 11/12 expiry to next year.
+row["ts"] = "2026-11-13 12:00:00"
 check("park row keeps the full text (legs in the tail survive)",
       len(row["raw"]) > 200 and "Sell 7735C/P" in row["raw"], f"len={len(row['raw'])}")
 

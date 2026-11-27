@@ -84,6 +84,7 @@ JOUT_COLS = ["ts", "msg_id", "underlying", "structure", "strikes", "qty",
              "last_mark_pnl", "claimed_pct", "result", "our_trade", "raw"]
 PKL = HERE / "parking_lot.csv"
 CLOSE = HERE / "close.txt"
+PLACE = HERE / "place.txt"
 QUERY_FILE = HERE / "parse_query.txt"
 PHOTOS = HERE / "photos"
 ENV_PATH = Path(r"F:\Projects on Trading\Telegram\.env")
@@ -281,12 +282,14 @@ class DurableQueue:
 
     # -- api ---------------------------------------------------------------
     def put(self, kind, text, mid, dt=None, photo=None, stale=False,
-            tries=0, prio=0, deadline=_AUTO):
+            tries=0, prio=None, deadline=_AUTO):
         """Enqueue. Returns False when the message is already queued (a
         re-delivery or a retry of something still pending)."""
         mid = str(mid)
         if any(str(x.get("mid")) == mid for x in self.items):
             return False
+        if prio is None:                 # D169: the priority lanes
+            prio = _item_prio(text)
         if deadline is _AUTO:            # DESIGN #4: derive it from the text
             deadline = _item_deadline(text, dt)
         self.items.append({"kind": kind, "text": text or "", "mid": mid,
@@ -2614,6 +2617,36 @@ def plan_deferred(text):
     return bool(PLAN_DEFERRED.search(text or ""))
 
 
+def _item_prio(text):
+    """D169 (2026-11-27): the queue priority lanes — exits first (risk),
+    entries second, commentary last. FIFO stays WITHIN each lane (the queue
+    sorts (prio, enq)) and processing stays strictly one-at-a-time (the
+    serial doctrine) — only the class order changes."""
+    t = text or ""
+    if is_explicit_close(t):
+        return 0
+    try:
+        from signal_intent import classify
+        if classify(t) in ("exit", "trim"):
+            return 0
+        if classify(t) == "entry":
+            return 1
+    except Exception:
+        pass
+    return 2
+
+
+def _fast_open_window():
+    """D169: the 10 minutes around the open (fills land at once) — the
+    pending-entry rechecks run at 15s instead of the default cycle."""
+    try:
+        o, _c = _us_session_bounds(us_today())
+        n = datetime.now(timezone.utc).replace(tzinfo=None)
+        return -600 <= (n - o).total_seconds() <= 600
+    except Exception:
+        return False
+
+
 def entry_evidence(text, norm):
     """D161 (2026-11-25): a message may only OPEN a trade when it carries entry
     evidence. Msg 4623 was an image-only STATUS shot ('Your position: -12,
@@ -2641,9 +2674,11 @@ def leg_position_conflict(legs_raw, expiry, under, st):
     contract, a buy leg with our SHORT. Same contract = same underlying +
     expiry + strike + right (a different expiry is a different contract).
     Returns (trade_id, strike, right, action) of the first collision, else
-    None. A closing (close_pending) position still holds the contract; an
-    UNFILLED rest does NOT (D67: unfilled entries are not exposure) and must
-    never block a new package."""
+    None. OPEN ORDERS COUNT (the venue says 'cannot be placed while you have
+    a current long position — please check open orders': the 7240/7260 was
+    rejected at submission against TL4685's RESTING long-7240C leg while
+    nothing was filled). The gate must mirror the venue, not our risk
+    semantics — a closing (close_pending) position holds the contract too."""
     want = []
     for l in (legs_raw or []):
         try:
@@ -2664,8 +2699,7 @@ def leg_position_conflict(legs_raw, expiry, under, st):
     for tid, t in (st.get("open") or {}).items():
         if not isinstance(t, dict):
             continue
-        if str(t.get("status")) in ("closed", "pending_entry", "pending",
-                                    "pending_open"):
+        if str(t.get("status")) == "closed":
             continue
         if (_canon_underlying(t.get("instrument")) != u
                 and _canon_underlying(t.get("symbol")) != u):
@@ -2688,6 +2722,48 @@ def leg_position_conflict(legs_raw, expiry, under, st):
                 if hk == k and hr == r and a != ha:
                     return tid, k, r, a
     return None
+
+
+def _combine_pending(legs_raw, expiry, under, st, hit_tid, my_entry):
+    """D169 (2026-11-27): two PENDING rests sharing exactly one contract on
+    OPPOSITE sides net into the venue-legal butterfly — the shared leg
+    cancels: the 7225/7240 + 7240/7260 -> the 7225/7260, identical economics
+    in one order (the msg 4696 rejection taught this; the manual answer was
+    the combined 35-wide). Returns (combined_legs, combined_entry, victim)
+    only for the clean 2+2 same-expiry case; anything else keeps the skip."""
+    try:
+        t = (st.get("open") or {}).get(hit_tid)
+        if not isinstance(t, dict) or str(t.get("status")) != "pending_entry":
+            return None
+        if str(t.get("expiry") or "") != str(expiry or ""):
+            return None
+        mine = [(float(l["strike"]), str(l.get("right") or "call").lower()[:1],
+                 str(l.get("action") or "buy").lower()[:1]) for l in legs_raw]
+        theirs = []
+        for l in (t.get("legs") or []):
+            if isinstance(l, (dict,)):
+                _k, _r, _a = l.get("strike"), l.get("right"), l.get("action")
+            else:
+                _k, _r, _a = l[0], l[1], l[2]
+            theirs.append((float(_k), str(_r).lower()[:1], str(_a).lower()[:1]))
+        if len(mine) != 2 or len(theirs) != 2:
+            return None
+        shared = [a for a in mine for b in theirs
+                  if a[0] == b[0] and a[1] == b[1] and a[2] != b[2]]
+        if len(shared) != 1:
+            return None
+        _s = shared[0]
+        mine_out = [a for a in mine if a != _s]
+        theirs_out = [b for b in theirs
+                      if not (b[0] == _s[0] and b[1] == _s[1])]
+        if len(mine_out) != 1 or len(theirs_out) != 1:
+            return None
+        combo = [{"strike": a[0], "right": a[1], "action": a[2]}
+                 for a in theirs_out + mine_out]
+        _e = float(my_entry or 0) + float(t.get("entry") or 0)
+        return combo, round(_e, 2), hit_tid
+    except Exception:
+        return None
 
 
 def has_tradeable_content(text):
@@ -5364,6 +5440,57 @@ def open_multileg_tradier(norm, text, msg_id, st):
     _tq2 = re.search(r"TO OPEN\s+(\d+)", text or "", re.I)
     if _tq2:
         qty = max(1, min(int(CFG.get("max_qty", 10)), int(_tq2.group(1))))
+    # D163 (2026-11-26): same-strike leg collision — the venue rejects a leg
+    # that opens the opposite side of a contract we already hold or RESTS
+    # (the venue counts open orders: msg 4696's 7240/7260 died against
+    # TL4685's resting long-7240C). D169: when the collision is a clean 2+2
+    # with a PENDING rest, net them into the venue-legal butterfly (the
+    # shared leg cancels) instead of dropping the trade. This runs BEFORE
+    # the quality sizing/legs/record build so the combined shape is what gets
+    # sized and sent.
+    _cf = leg_position_conflict(legs_raw, expiry, under, st)
+    if _cf:
+        _ctid, _ck, _cr, _ca = _cf
+        _combo = _combine_pending(legs_raw, expiry, under, st, _ctid,
+                                 tcredit or norm.get("entry"))
+        if _combo:
+            _cl, _ce, _victim = _combo
+            try:
+                _vt = st.get("open", {}).pop(_victim, None)
+                if _vt and _vt.get("order_id"):
+                    _TRADIER().cancel(_vt["order_id"])
+            except Exception as _e2:
+                log(f"combine {_victim}: cancel warn {_e2}")
+            legs_raw = _cl
+            norm["spread"] = {"type": "credit", "legs": _cl,
+                              "source": "combined"}
+            tcredit = _ce
+            norm["entry"] = _ce
+            norm["credit_fixed"] = True
+            push("🦋 COMBINED (msg %s) — the shared %g%s cancels: %s + this "
+                 "net into one venue-legal structure @ %g (D169)."
+                 % (msg_id, _ck, _cr.upper(), _victim, _ce), st)
+            ledger_row({**norm, "event": "COMBINED", "msg_id": msg_id,
+                        "reason": f"shared {_cr}{_ck:g} cancels: {_victim} + "
+                                  f"this -> combined {_ce:g} (D169)",
+                        "raw": (text or "")[:80]})
+            log(f"multileg msg {msg_id}: combined with {_victim} -> {_ce:g}")
+        else:
+            push("🛑 LEG COLLISION (msg %s) — %s %g%s opens the opposite side "
+                 "of a contract we already hold (%s); the venue rejects it. "
+                 "Skipped (D163)." % (msg_id, "sell" if _ca == "s" else "buy",
+                                      _ck, _cr.upper(), _ctid), st)
+            ledger_row({**norm, "event": "PARKED", "msg_id": msg_id,
+                        "reason": f"leg collision {_ca}{_ck:g}{_cr} vs open "
+                                  f"{_ctid} — venue would reject (D163)",
+                        "raw": (text or "")[:80]})
+            park_signal(norm, msg_id, text,
+                        f"leg collision with {_ctid} (D163) — venue would "
+                        f"reject")
+            log(f"multileg msg {msg_id}: leg collision {_ca}{_ck:g}{_cr} vs "
+                f"{_ctid} — skipped")
+            save_state(st)
+            return
     # QUALITY SIZING (L38): low credit/width halves the size — QQQ 716/718
     # @0.61 on 2 wide = 30.5% quality, where max loss exceeds max profit.
     try:
@@ -5525,27 +5652,6 @@ def open_multileg_tradier(norm, text, msg_id, st):
                         save_state(st)
                         return
     # PRE-PLACE VALIDATION: catch the 400 causes before the broker sees them
-    # D163 (2026-11-26): same-strike leg collision — the venue rejects a leg
-    # that opens the opposite side of a contract we already hold (msg 4671's
-    # sell-7200C hit our open TL4670 long-7200C wing). Skip with a note; the
-    # venue would refuse the whole package anyway.
-    _cf = leg_position_conflict(legs_raw, expiry, under, st)
-    if _cf:
-        _ctid, _ck, _cr, _ca = _cf
-        push("🛑 LEG COLLISION (msg %s) — %s %g%s opens the opposite side of a "
-             "contract we already hold (%s); the venue rejects it. Skipped "
-             "(D163)." % (msg_id, "sell" if _ca == "s" else "buy", _ck,
-                          _cr.upper(), _ctid), st)
-        ledger_row({**norm, "event": "PARKED", "msg_id": msg_id,
-                    "reason": f"leg collision {_ca}{_ck:g}{_cr} vs open "
-                              f"{_ctid} — venue would reject (D163)",
-                    "raw": (text or "")[:80]})
-        park_signal(norm, msg_id, text,
-                    f"leg collision with {_ctid} (D163) — venue would reject")
-        log(f"multileg msg {msg_id}: leg collision {_ca}{_ck:g}{_cr} vs "
-            f"{_ctid} — skipped")
-        save_state(st)
-        return
     if not under or not _sym_ok(str(under)):
         park_signal(norm, msg_id, text, f"symbol unresolved ({under!r}) — not sent")
         save_state(st)
@@ -7773,6 +7879,34 @@ def read_lines(p):
     return out
 
 
+def consume_place(st):
+    """D169 (2026-11-27): the manual entry/re-place lane. The introspection
+    writes JSON lines to place.txt; the PIPE consumes them in its own loop —
+    the same safe single-writer path as close.txt. No restarts, no state
+    races mid-session. One line = one job:
+      {"norm": {...}, "text": "...", "msg_id": "..."}
+    The norm carries instrument/direction/entry/spread.legs (or option)."""
+    for line in read_lines(PLACE):
+        try:
+            job = json.loads(line)
+        except Exception:
+            ledger_row({"event": "CMD_ERR", "msg_id": "?",
+                        "reason": f"bad place.txt line: {line[:60]}",
+                        "raw": line[:80]})
+            continue
+        norm = job.get("norm") or {}
+        text = job.get("text") or ""
+        mid = str(job.get("msg_id") or ("CMD" + str(int(now()))))
+        try:
+            if norm.get("option") and not (norm.get("spread") or {}).get("legs"):
+                open_option_trade(norm, mid, st, text)
+            else:
+                open_multileg_tradier(norm, text, mid, st)
+            log(f"place.txt: consumed {mid}")
+        except Exception as e:
+            log(f"place.txt: {mid} failed: {type(e).__name__}: {e}")
+
+
 def consume_close(st):
     for line in read_lines(CLOSE):
         if line.lower() == "all":
@@ -9573,7 +9707,13 @@ async def main():
     probe_fail = 0
     last_phase = session_phase()
     while True:
-        await asyncio.sleep(CFG["recheck_seconds"])
+        # D169: the open window — fills land at once; book them at 15s.
+        _slp = float(CFG.get("recheck_seconds", 60))
+        if _fast_open_window() and any(
+                str(t.get("status")) == "pending_entry"
+                for t in (st.get("open") or {}).values()):
+            _slp = 15
+        await asyncio.sleep(_slp)
         cycles += 1
         try:
             # heartbeat on WALL-CLOCK (every ~15 min). A cycle-based heartbeat
@@ -9595,6 +9735,7 @@ async def main():
                 st.setdefault("health", {})["checked"] = time.time()
                 await _guarded(health_monitor, st, timeout=60, label="health")
             consume_close(st)
+            consume_place(st)
             # GAP-CHECK every 10 min: recover anything the listener dropped
             if time.time() - last_gap >= 600:
                 last_gap = time.time()
