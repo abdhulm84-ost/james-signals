@@ -8713,9 +8713,16 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
                                 _cands[_ci] = _pt.get("instrument")
                     if len(_cands) == 1:
                         _inst = next(iter(_cands.values()))
-            if _inst and cls in ("narrative", "prediction", "hold"):
-                _lc = _tlc.comment_lifecycle(f"LC-{msg_id}", msg_id, _inst,
-                                             f"{cls}: {(text or '')[:60]}", text or "")
+            # D171 (2026-11-27): EVERY narrative/prediction/hold gets a
+            # thread (the user: "narrative so shud be build a lifecycle") —
+            # the instrument fills in when known (text/image/family); a bare
+            # message threads UNATTACHED (inst ""): a trail without a wrong
+            # link (the D128 fear), so later messages can still join it.
+            if cls in ("narrative", "prediction", "hold"):
+                _lc = _tlc.comment_lifecycle(f"LC-{msg_id}", msg_id,
+                                             _inst or "",
+                                             f"{cls}: {(text or '')[:60]}",
+                                             text or "")
                 # D123: compound messages chain onto the thread they continue
                 # ('the remaining 20% of 7315/7325 Bull Puts' -> the trade's
                 # lifecycle; 'Take Overnight trades...' -> the earlier plan).
