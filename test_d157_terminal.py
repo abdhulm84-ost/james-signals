@@ -46,7 +46,10 @@ jp.push = lambda t, s: PUSHES.append(t)
 jp.ledger_row = lambda r: LEDGER.append(r)
 jp._load_book = lambda: jp.Book()
 jp._save_book = lambda b: None
-jp._under_quote = lambda u: 638.0
+# D174: the spot guard band-checks the print against the strikes — give SPX
+# roots an SPX-scale spot (638 was a QQQ leftover and now parks).
+jp._under_quote = lambda u: (7242.0 if str(u).upper().startswith("SPX")
+                             else 638.0)
 jp.spread_credit_mid = lambda *a, **k: 4.3
 jp.CFG["naked_replica_enabled"] = False
 

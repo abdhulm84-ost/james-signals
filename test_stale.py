@@ -65,14 +65,24 @@ def _on_block(hours):
     return min(r, _SESSION_LEN - r) < 0.05
 
 
+def _on_session(hours):
+    """Whole block OR the D167 half-day remainder. The day-after-Thanksgiving
+    early close is 3.5h: while it is TODAY, _partial_today subtracts it and
+    the remainder reads whole; once the clock rolls past (the weekend guard
+    returns 0) the 3.5 sits in the total until the NEXT early close flips it
+    back — both are legitimate accrual states, and pinning either one alone
+    time-bombs the check the next time the calendar supplies a half-day."""
+    return _on_block(hours) or _on_block(hours - 3.5)
+
+
 full_day = jp.open_hours_between("2026-11-05 13:30:00") - _partial_today()
 check("full sessions count as whole 6.5h blocks",
-      6.4 <= full_day and _on_block(full_day), str(full_day))
+      6.4 <= full_day and _on_session(full_day), str(full_day))
 # a post-close stamp on an OLD date keeps accruing every session since, so
 # anchor on a fixed date that cannot drift: start mid-session, end after it
 _sess = jp.open_hours_between("2026-11-05 13:30:00") - _partial_today()
 check("a session start accrues only whole sessions",
-      _sess >= 6.4 and _on_block(_sess), str(_sess))
+      _sess >= 6.4 and _on_session(_sess), str(_sess))
 
 # --- 2. pending_entry survives when only closed hours have passed --------
 jp.save_state = lambda st: None

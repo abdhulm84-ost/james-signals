@@ -40,7 +40,11 @@ check("long single option -> middle", jp.tier_of(defined=False, legs_n=1, short=
 jp.save_state = lambda st: None
 jp.ledger_row = lambda row: None
 jp._listed = lambda u, e, r, k: (True, True, None)
-SPOT = {"SPX": 400.0, "SPXW": 400.0}
+# D178/D180: index roots carry index-scale strikes — the fixture scaled to
+# 7380/7390 (SPX at 7400) so the impossible-strikes belt does not park it
+# before the tier stamping runs. The geometry (OTM by 10, width 10, credit
+# 6.00) is unchanged.
+SPOT = {"SPX": 7400.0, "SPXW": 7400.0}
 jp._under_quote = lambda u: SPOT.get(u)
 PLACED = []
 
@@ -75,11 +79,11 @@ def _st():
 
 card = {"instrument": "SPX", "direction": "short", "entry": 6.0,
         "spread": {"type": "credit", "legs": [
-            {"action": "sell", "strike": 390.0, "right": "put"},
-            {"action": "buy", "strike": 380.0, "right": "put"}]},
+            {"action": "sell", "strike": 7390.0, "right": "put"},
+            {"action": "buy", "strike": 7380.0, "right": "put"}]},
         "confidence": 60, "horizon": "swing", "rationale": "x"}
 st = _st()
-jp.open_multileg_tradier(card, f"Sell SPX 390P n Buy 380P n collect $600 for {FUT}",
+jp.open_multileg_tradier(card, f"Sell SPX 7390P n Buy 7380P n collect $600 for {FUT}",
                          "960", st)
 t = next(iter(st["open"].values()), {})
 check("OTM spread stamped BANKABLE", t.get("tier") == "bankable", str(t.get("tier")))
@@ -88,9 +92,9 @@ check("card carries the badge",
 
 PLACED.clear()
 PUSHED.clear()
-SPOT["SPX"] = SPOT["SPXW"] = 380.0   # short put 390 now ITM
+SPOT["SPX"] = SPOT["SPXW"] = 7380.0   # short put 7390 now ITM
 st = _st()
-jp.open_multileg_tradier(card, f"Sell SPX 390P n Buy 380P n collect $600 for {FUT}",
+jp.open_multileg_tradier(card, f"Sell SPX 7390P n Buy 7380P n collect $600 for {FUT}",
                          "961", st)
 t = next(iter(st["open"].values()), {})
 check("ITM spread stamped HIGH", t.get("tier") == "high", str(t.get("tier")))

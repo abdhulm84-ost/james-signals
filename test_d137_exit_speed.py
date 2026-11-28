@@ -200,7 +200,18 @@ jp.save_state = lambda *a, **k: None
 jp.ledger_row = lambda *a, **k: None
 jp._TRADIER = lambda: _Cap2()
 _st_ct = jp._tradier_close_status
-jp._tradier_close_status = lambda oid: ("Working", None)
+# D173: the refresh re-verifies the status AFTER the cancel — the stub must
+# confirm a terminal state once the cancel has run (Working -> Canceled),
+# exactly what the venue returns on a successful cancel.
+_st_n = {"c": 0}
+
+
+def _st_fn(oid):
+    _st_n["c"] += 1
+    return ("Working", None) if _st_n["c"] <= 1 else ("Canceled", None)
+
+
+jp._tradier_close_status = _st_fn
 jp.spread_mark = lambda x: 15.0
 try:
     _t_r = {**_base, "direction": "short", "legs": [[7355.0, "put", "sell"],
@@ -325,12 +336,18 @@ check("source: executor single-option entry honours the limit (D139)",
 _RECLOSES2 = []
 
 
+_c3 = {"armed": 0, "seen": 0}
+
+
 class _Cap3:
     def close(self, t, limit_price=None, qty=None):
         _RECLOSES2.append(limit_price)
         return SimpleNamespace(ok=True, order_id=99003, reason="stub")
 
     def cancel(self, oid):
+        # D173: arm the terminal status the refresh re-verifies after a
+        # successful cancel (Working -> Canceled exactly once)
+        _c3.update(armed=1, seen=0)
         return True, "cancelled"
 
 
@@ -342,7 +359,17 @@ jp.log = lambda *a, **k: None
 jp.save_state = lambda *a, **k: None
 jp.ledger_row = lambda *a, **k: None
 jp._TRADIER = lambda: _Cap3()
-jp._tradier_close_status = lambda oid: ("Working", None)
+# D173: same stateful stub as the D137 section — Working while the close
+# RESTS (the no-churn/D155 paths read it), Canceled exactly once right after
+# the cancel (the post-cancel re-verify needs a terminal state to reprice).
+def _st_fn3(oid):
+    if _c3["armed"] and not _c3["seen"]:
+        _c3["seen"] = 1
+        return "Canceled", None
+    return "Working", None
+
+
+jp._tradier_close_status = _st_fn3
 jp.spread_mark = lambda x: 15.0
 try:
     _t_f = {**_base, "direction": "short", "legs": [[7355.0, "put", "sell"],

@@ -398,8 +398,12 @@ def quote_for(t):
     return get_quote(sym) if sym and sym != "-" else None
 
 
-_UND_QUOTE = {"SPXW": "SPX500", "SPX": "SPX500", "RUTW": "RUT",
-              "RUT": "RUT", "NDX": "NAS100", "SPX500": "SPX500"}
+# D175 (2026-11-28): BlackBull's Russell symbol is US2000 (verified live:
+# 2742.97); "RUT" returns None from ALL three sources, so every RUT guard
+# ran blind — the ITM guard parked James's winning 4747 and the D160 replica
+# entered 4709 with no spot at all.
+_UND_QUOTE = {"SPXW": "SPX500", "SPX": "SPX500", "RUTW": "US2000",
+              "RUT": "US2000", "NDX": "NAS100", "SPX500": "SPX500"}
 
 
 _LIST_CACHE = {}
@@ -471,6 +475,48 @@ def _under_quote(under):
     return _st() or _bb() or get_quote(sym)
 
 
+def bad_print_spot(spot, strikes):
+    """D133/D174: a spot so far from EVERY strike is a wrong-market print
+    (BlackBull returned an SPX level for RUT), not a far strike. Plausible
+    when 0.4x min(strikes) <= spot <= 2.5x max(strikes) — the band
+    _anchor_spot and the far-strike guard already used, factored so every
+    guard agrees on what 'implausible' means."""
+    try:
+        S = float(spot)
+        ks = [float(k) for k in strikes if k]
+    except (TypeError, ValueError):
+        return False
+    if not S or not ks:
+        return False
+    return 0.4 * min(ks) <= S <= 2.5 * max(ks)
+
+
+def stop_mark_ok(mark, t):
+    """D176: a stop/target must never fire on a physically impossible mark.
+    A spread's mark lives in [0, width] — TL4696's stop fired on 36.00 for a
+    35-wide spread (a post-close bad print) — and a premium cannot be
+    negative or non-finite. Impossible marks are ignored for the cycle: the
+    position stays and the band notes it. A merely STALE but in-range mark is
+    the D140 anchor's problem, not this one's."""
+    try:
+        m = float(mark)
+    except (TypeError, ValueError):
+        return False
+    if m != m or m in (float("inf"), float("-inf")) or m < 0:
+        return False
+    legs = t.get("legs") or []
+    if len(legs) >= 2:
+        try:
+            ks = [float(l[0]) for l in legs if l and l[0] is not None]
+        except (TypeError, ValueError):
+            ks = []
+        if len(ks) >= 2:
+            w = max(ks) - min(ks)
+            if m > w + max(0.5, w * 0.02):
+                return False
+    return True
+
+
 def _anchor_spot(under, legs):
     """D140: the REAL underlying print for the close anchor. Goes through
     _under_quote (index roots = the venue's own level, equities = the real
@@ -492,7 +538,7 @@ def _anchor_spot(under, legs):
         S = float(_under_quote(under) or 0)
     except (TypeError, ValueError):
         return None
-    if not S or not (0.4 * min(ks) <= S <= 2.5 * max(ks)):
+    if not S or not bad_print_spot(S, ks):
         if S:
             log(f"anchor {under}: spot {S:,.2f} implausible vs strikes "
                 f"{sorted(ks)} — anchor off (D133 band)")
@@ -2603,6 +2649,34 @@ def entry_language(text):
                           text or "", re.I))
 
 
+def predictive_entry(text):
+    """D180: predictive gain-talk that NAMES strikes and issues no command is
+    not an entry now (msg 4698: 'we can make nice gains on 40/60 bear calls
+    this evening' rode the brain's entry label to the door; D168 caught only
+    the time-deferral form). The 3284 contract is preserved three ways: a real
+    command always wins, a strike+premium bracket (the AMKR form) keeps
+    trading, and PURE commentary ('market looks heavy here', 'we should make
+    gains with bot' — no strikes in the text) with a coherent card trades as
+    before. Only future-gain-talk + text-named structure + no command blocks."""
+    t = (text or "").lower()
+    if not re.search(r"\b(will|would|going to|gonna|should|can|may|might|"
+                     r"expect\w*|looking to|hoping)\b", t):
+        return False
+    if not re.search(r"\b(gains?|profits?|make|print|run|rocket)\b", t):
+        return False
+    if entry_language(text):
+        return False                       # a real command always wins
+    if has_tradeable_content(text):
+        return False                       # strike+premium bracket (AMKR)
+    # the text must name a STRUCTURE — a slash pair or a strike+right. A bare
+    # LEVEL ('SPX moved over 7665+') is commentary, not a structure: text_strikes
+    # counts it and would have blocked the 3284 contract itself.
+    if not re.search(r"\d{1,5}\s*/\s*\d{1,5}|\d{2,5}(?:\.\d+)?\s*[CP]\b",
+                     text or "", re.I):
+        return False                       # pure commentary = the 3284 card
+    return True
+
+
 PLAN_DEFERRED = re.compile(
     r"\bthis\s+evening\b|\bin\s+the\s+evening\b|\blater\s+today\b|"
     r"\bafter\s+hours\b|\bafter\s+the\s+close\b|\bwait\s+until\b|"
@@ -2924,6 +2998,13 @@ def non_entry_class(text):
     # trade path can never disagree about it (the D121 guard had been added to
     # THIS function only, and the arrival tag still read 4501 as an exit).
     if is_guidance(t):
+        return "narrative"
+    # D181: a SCHEDULE note about the venue's hours is not a close command —
+    # 'Market closes at 12 CST otherwise, we would have made lot more gains'
+    # (msg 4756) matched close + gains ACROSS two clauses and reached the
+    # exit path. The subject of the close verb is the MARKET, not a position.
+    if re.search(r"\b(?:market|markets|session|trading|hours)\b"
+                 r"[^.]{0,40}\bclos", t):
         return "narrative"
     # D121: a BARE '<n>% on <family>' with NO action verb is a STATUS COMMENT,
     # not a command. msg 4496 '35% on bull puts' was a progress report — the
@@ -4511,6 +4592,13 @@ def text_spread(text):
     # a slash DATE is not a slash strike pair: "10/30/26" read as strikes
     # 10, 30, 26 and parked the trade on unlisted strikes
     span = re.sub(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b", " ", span)
+    # D178: a bare M/D right after a written strike+right IS the contract's
+    # expiry — the ticket form 'UNG 10.000 C 12/02 LIMIT at 0.26' read 12 and
+    # 02 as strikes (text_struct: [10, 12, 2]) and the median guard parked a
+    # legit single-option ticket. text_strikes already skipped the date; the
+    # two parsers had drifted (the D126 lesson: ONE definition).
+    span = re.sub(r"(?<=\d\s[cp]\s)\d{1,2}/\d{1,2}(?![\d])", " ", span,
+                  flags=re.I)
     span = re.sub(r"(?<=\bfor\s)\d{1,2}/\d{1,2}\b", " ", span)
     span = re.sub(r"(?<=\bexp\s)\d{1,2}/\d{1,2}\b", " ", span)
     span = re.sub(r"(?<=\bexpiry\s)\d{1,2}/\d{1,2}\b", " ", span)
@@ -4848,6 +4936,17 @@ def open_multileg_tradier(norm, text, msg_id, st):
         log(f"multileg msg {msg_id}: D168 plan-deferred — narrative, no order")
         save_state(st)
         return
+    # D180: predictive gain-talk that names strikes and commands nothing is
+    # not an entry (the 4698 class beyond time-deferrals; the 3284 card
+    # contract is exempt — see predictive_entry()).
+    if predictive_entry(text):
+        ledger_row({**(norm or {}), "event": "PREDICTIVE", "msg_id": msg_id,
+                    "reason": "future gain-talk naming strikes, no command "
+                              "— narrative, not an entry (D180)",
+                    "raw": (text or "")[:80]})
+        log(f"multileg msg {msg_id}: D180 predictive entry — narrative, no order")
+        save_state(st)
+        return
     # D161 (2026-11-25): the ORDER DOOR. An IMAGE-ATTACHED message must carry
     # entry evidence to open a trade — msg 4623 was a position screenshot
     # ("Your position: -12, Average credit $7.20") whose vision card became a
@@ -5050,6 +5149,24 @@ def open_multileg_tradier(norm, text, msg_id, st):
                     "structure nobody ordered" % "; ".join(_reasons))
         save_state(st)
         return
+    # D180: an INDEX root cannot have equity-scale contracts — and a text
+    # ticker does NOT make 40/60 valid SPXW strikes (msg 4698: 'Nice drop on
+    # spx ... gains on 40/60 bear calls' named the ticker, skipped the old
+    # no-ticker gate, and only the holiday reject stopped the order). The
+    # ticker fixes the ROOT; the scale check runs for index roots regardless.
+    _ks180 = [float(l["strike"]) for l in legs_raw if l.get("strike")]
+    if _ks180 and str(under).upper() in ("SPXW", "RUTW", "NDX") \
+            and max(_ks180) < 1000:
+        push(f"✋ IMPOSSIBLE STRIKES (msg {msg_id}) — {min(_ks180):g}-"
+             f"{max(_ks180):g} under index root {under}: equity-scale, no "
+             f"such contract (D180).", st)
+        park_signal(norm, msg_id, text,
+                    f"strikes {min(_ks180):g}-{max(_ks180):g} are equity-scale "
+                    f"against index root {under} — impossible contracts (D180)")
+        log(f"multileg msg {msg_id}: equity-scale strikes {_ks180} under "
+            f"{under} — parked")
+        save_state(st)
+        return
     # STRIKE-SCALE CROSS-CHECK (no-ticker spreads, msg 3579): with no ticker
     # token in the text the brain's instrument is a guess; strike magnitude is
     # physical — 5-digit = NDX scale, 4-digit = SPXW scale. Equity-scale
@@ -5172,6 +5289,55 @@ def open_multileg_tradier(norm, text, msg_id, st):
                                 "reason": f"text { _tx} vs booked "
                                           f"{pos.get('expiry')}",
                                 "raw": (text or "")[:80]})
+                    # D179 (2026-11-28): the TEXT date wins over a GUESSED
+                    # expiry while the position is still a REST (nothing at
+                    # market risk): cancel the wrong rest and re-place with
+                    # the text's date through place.txt. TL4711 was image-only
+                    # -> guessed next-Friday (12/04); its text twin 4712
+                    # ('for today' = 11/27) was deduped and the wrong rest
+                    # stood (the TL4702 repeat) — the rest was still resting
+                    # when the twin arrived, so this corrects it live. A
+                    # FILLED wrong-expiry position only alarms (flipping a
+                    # live position on an inference is its own wrong trade).
+                    if pos.get("expiry_guessed") and \
+                            str(pos.get("status")) == "pending_entry":
+                        try:
+                            if pos.get("order_id"):
+                                _TRADIER().cancel(pos["order_id"])
+                        except Exception as _ce:
+                            log(f"D179 cancel {tid}: {type(_ce).__name__}: {_ce}")
+                        _old_exp = pos.get("expiry")
+                        pos["status"] = "closed"
+                        pos["pnl"] = 0.0
+                        pos["fill_note"] = (
+                            f"wrong-expiry rest cancelled (guessed {_old_exp}); "
+                            f"text says {_tx} — re-placing (D179)")
+                        st.setdefault("closed", {})[tid] = pos
+                        st.get("open", {}).pop(tid, None)
+                        ledger_row({**pos, "event": "EXIT", "msg_id": msg_id,
+                                    "reason": pos["fill_note"]})
+                        try:
+                            _job_norm = dict(norm)
+                            _job_norm["expiry"] = str(_tx)[:10]
+                            _job_norm.pop("expiry_guessed", None)
+                            with open(PLACE, "a", encoding="utf-8") as _f:
+                                _f.write(json.dumps(
+                                    {"norm": _job_norm, "text": text,
+                                     "msg_id": f"{msg_id}R"}) + "\n")
+                            push(f"🔧 EXPIRY CORRECTED (msg {msg_id}) — {tid} "
+                                 f"guessed {_old_exp}; the text says {_tx}: "
+                                 f"rest cancelled, re-placing with the right "
+                                 f"date (D179).", st)
+                            log(f"D179 msg {msg_id}: guessed {_old_exp} -> "
+                                f"{_tx}; {tid} voided, re-place queued")
+                        except Exception as _je:
+                            log(f"D179 place.txt: {type(_je).__name__}: {_je}")
+                        save_state(st)
+                        return
+                    if pos.get("expiry_guessed"):
+                        push(f"🛑 WRONG EXPIRY FILLED (msg {msg_id}) — {tid} "
+                             f"holds {pos.get('expiry')} but the text says "
+                             f"{_tx}: close and re-place manually (D179).", st)
             except Exception:
                 pass
             ledger_row({"event": "RESEND", "msg_id": msg_id, "trade_id": tid,
@@ -5604,28 +5770,42 @@ def open_multileg_tradier(norm, text, msg_id, st):
         _g_dte = (_date.fromisoformat(str(expiry)) - us_today()).days
     except ValueError:
         _g_dte = 0
+    # SPOT-ALL (D174, 2026-11-28): ANY structure carrying a short leg needs
+    # a quotable, PLAUSIBLE spot before it can send. The old ITM guard ran
+    # only on 2-leg same-right spreads — the D160 replica (4 legs) entered
+    # BLIND (msg 4709: RUTW had no spot at all and no guard ever looked).
+    # A wrong-market print (the D133 lesson: RUT came back as an SPX level)
+    # counts as NO spot: bad_print_spot() band-checks it against the short
+    # strikes, so garbage can never pass a drift guard.
+    _sh_all = [l for l in legs_raw
+               if str(l.get("action") or "").lower()[:1] == "s"]
+    _S = None
+    if CFG.get("itm_guard", True) and tcredit and _sh_all:
+        _S = _under_quote(under)
+        if not _S:
+            time.sleep(1.5)              # one retry; quotes blip, trades don't
+            _S = _under_quote(under)
+        _sh_ks = [float(l["strike"]) for l in _sh_all if l.get("strike")]
+        if not _S or not bad_print_spot(_S, _sh_ks):
+            _why = ("no spot" if not _S else
+                    f"spot {_S:g} implausible vs strikes {_sh_ks} (bad print)")
+            push("🟠 SPOT GUARD UNAVAILABLE (msg %s) — %s for %s, so the short "
+                 "strikes were not checked. Parked, not sent; re-send once "
+                 "quotes are back." % (msg_id, _why, under), st)
+            park_signal(norm, msg_id, text,
+                        f"spot guard could not verify {under} ({_why}) — "
+                        f"unchecked, parked")
+            save_state(st)
+            return
     # only SHORT-DATED or LOW-QUALITY ITM spreads park — a 70%%-credit spread
     # with weeks to run has room to recover (GD 390/380 11/20 at 69.8%%)
     if (CFG.get("itm_guard", True) and tcredit and len(legs) == 2
             and len({str(l.get("right")) for l in legs_raw}) == 1
             and (_g_dte <= 2 or _g_q < 0.55)):
         _sh = [l for l in legs_raw if str(l.get("action")) == "sell"]
-        if _sh:
-            _S = _under_quote(under)
-            if not _S:
-                time.sleep(1.5)          # one retry; quotes blip, trades don't
-                _S = _under_quote(under)
-            if not _S:
-                # no spot = no drift check. 4055 (short 17 pts ITM, 0DTE) rode
-                # out unguarded and lost 390: park instead of guessing.
-                push("🟠 ITM GUARD UNAVAILABLE (msg %s) — no spot for %s, so the "
-                     "short strike was not checked for drift. Parked, not sent; "
-                     "re-send once quotes are back." % (msg_id, under), st)
-                park_signal(norm, msg_id, text,
-                            f"ITM guard could not get a spot for {under} — "
-                            f"unchecked, parked")
-                save_state(st)
-                return
+        if _sh and _S:
+            # D174: _S was fetched + band-checked by the SPOT-ALL guard above
+            # (no spot / a bad print already parked there).
             if _S:
                 _strike = float(_sh[0]["strike"])
                 _buf = _S * (CFG.get("itm_buffer_pct", 0.05) / 100.0)
@@ -5729,8 +5909,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
             try:
                 _ks_all = [float(l.get("strike")) for l in legs_raw
                            if l.get("strike")]
-                if _ks_all and not (0.4 * min(_ks_all) <= float(_sq)
-                                    <= 2.5 * max(_ks_all)):
+                if _ks_all and not bad_print_spot(_sq, _ks_all):
                     log(f"msg {msg_id}: far-strike guard skipped — spot "
                         f"{float(_sq):,.2f} implausible vs strikes {_ks_all} "
                         f"(bad print, D133)")
@@ -7614,10 +7793,26 @@ def manage_once(st):
                 ok_c, why_c = _TRADIER().cancel(t.get("close_order_id"))
             except Exception as e:
                 ok_c, why_c = False, str(e)
+            # D173: re-verify the fill AFTER the cancel attempt — the sandbox
+            # accepted a cancel against TL4696's 42130565 while it filled
+            # @14.2; the fill was lost and the loop re-closed a FLAT position
+            # all day (every retry wrong-sided). Never pop the order id
+            # without a terminal confirmation from the venue.
+            _st2, _f2 = _tradier_close_status(t.get("close_order_id"))
+            if _st2 and "FILL" in _st2.upper():
+                check_tradier_close(t, st)       # it DID fill — book it
+                continue
             if not ok_c:
                 t["lim_at"] = time.time()        # back off another cycle
                 log(f"D137 refresh {t['id']}: cancel failed ({why_c}) — stays resting")
                 check_tradier_close(t, st)
+                continue
+            if not _st2 or not any(x in _st2.upper()
+                                   for x in ("CANCEL", "REJECT",
+                                             "EXPIRED", "FAILED")):
+                t["lim_at"] = time.time()        # unconfirmed — keep the id
+                log(f"D173 refresh {t['id']}: cancel unconfirmed "
+                    f"({_st2 or 'no status'}) — order id kept, retrying")
                 continue
             t.pop("close_order_id", None)
             t["lim_refresh"] = _r + 1
@@ -7670,6 +7865,11 @@ def manage_once(st):
             # spread stop: the mark is the DEBIT TO CLOSE (buy back the short leg,
             # sell the long one), so a loss shows as a bigger debit
             mk = spread_mark(t)
+            if mk is not None and not stop_mark_ok(mk, t):
+                push(f"🛑 BAD MARK — {t['id']}: spread mark outside [0, width]; "
+                     "stop/target skipped this cycle (D176).", st)
+                log(f"stop band: {t['id']} mark {mk} impossible — skipped")
+                mk = None
             if mk is not None:
                 t["_exit_mark"] = mk      # D129: decision mark for fill check
             if mk is not None and mk >= t["stop"]:
@@ -7804,6 +8004,10 @@ def manage_once(st):
             mark = opt_mark(t)
             if mark is None:
                 continue
+            if not stop_mark_ok(mark, t):
+                push(f"🛑 BAD MARK — {t['id']}: option mark impossible; "
+                     "stop/target skipped this cycle (D176).", st)
+                continue
             t["_exit_mark"] = mark      # D129: decision mark for fill check
             if t.get("direction") == "long":
                 if t["stop"] and mark <= t["stop"] and not t.get("hold_until_expiry"):
@@ -7887,6 +8091,10 @@ def manage_once(st):
             mark = opt_mark(t)
             if mark is None:
                 continue
+            if not stop_mark_ok(mark, t):
+                push(f"🛑 BAD MARK — {t['id']}: option mark impossible; "
+                     "stop/target skipped this cycle (D176).", st)
+                continue
             t["_exit_mark"] = mark      # D129: decision mark for fill check
             if t["stop"] and mark <= t["stop"]:
                 close_option(t, t["stop"], t["qty"] or 1,
@@ -7900,6 +8108,10 @@ def manage_once(st):
             continue
         price = quote_for(t)
         if price is None:
+            continue
+        if not stop_mark_ok(price, t):
+            push(f"🛑 BAD MARK — {t['id']}: underlying quote impossible; "
+                 "stop/target skipped this cycle (D176).", st)
             continue
         t["_exit_mark"] = price         # D129: decision mark for fill check
         if t["direction"] == "long":
@@ -7968,6 +8180,9 @@ def consume_close(st):
         for tid in ids:
             t = st["open"][tid]
             price = quote_for(t)
+            if price is not None and not stop_mark_ok(price, t):
+                price = None    # D176: a garbage quote must not price a
+                                # manual close — fall back to the entry
             close_trade(t, price or t["entry"] or 0, "manual (close.txt)", st)
 
 
@@ -8729,6 +8944,7 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
     # still classifies it as narrative and keeps its D119 lifecycle comment.
     if ((norm.get("_pct_status") and not _ticket_open)
             or (plan_deferred(text) and not entry_language(text))
+            or predictive_entry(text)
             or not (entry_language(text) or has_tradeable_content(text)
                     or text_struct(text)[0] or _ticket_open or _sp_unv)):
         cls = non_entry_class(text)
@@ -9232,6 +9448,53 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
              f"position we do not have open; nothing to do.", st)
         save_state(st)
         return
+    # D177 (2026-11-28): three-way exit check — HIS CLAIM vs OUR MARK vs the
+    # print (the D140 anchor caps the fill; D175 gave RUT a print). '65% on
+    # rut bear calls, trim 80%' (msg 4750) claimed +65% while our mark said
+    # the package was UP — we closed at 15.50 against a claim that implied
+    # ~6-10. A gain claim + a LOSS mark = a contradiction: do not fill, alarm,
+    # hold for review (a wrong trade is worse than a missed one).
+    if act in ("exit", "trim") and hits:
+        _claim = 0.0
+        for _cm in re.finditer(r"(\d{1,3})\s*%\s*on\b", text or "", re.I):
+            _pre = (text or "")[:_cm.start()].lower()
+            if re.search(r"\b(trim|cut|take|book|reduce|cover|exit)\w*\s*$", _pre):
+                continue      # that % is the TRIM SIZE, not a gain claim
+            _claim = float(_cm.group(1))
+            break
+        if _claim > 0:
+            _held = []
+            for t in hits:
+                if not str(t.get("status", "")).startswith("open"):
+                    continue
+                try:
+                    _mk = (spread_mark(t) if len(t.get("legs") or []) > 1
+                           else (opt_mark(t) if t.get("opt_id")
+                                 else quote_for(t)))
+                except Exception:
+                    _mk = None
+                _en = t.get("entry")
+                if _mk is None or not _en:
+                    continue
+                _g = ((_en - float(_mk)) / _en * 100.0
+                      if str(t.get("direction") or "").lower() != "long"
+                      else (float(_mk) - _en) / _en * 100.0)
+                if _g < 0:
+                    push("🛑 CLAIM CONFLICT (msg %s) on %s: he claims +%.0f%% "
+                         "but our mark says %.0f%% — NOT closing, hold for "
+                         "review (D177)." % (msg_id, t["id"], _claim, _g), st)
+                    ledger_row({**norm, "event": "CLAIM_CONFLICT",
+                                "msg_id": msg_id,
+                                "reason": (f"claim +{_claim:.0f}% vs mark "
+                                           f"{_g:.0f}% on {t['id']} — held "
+                                           f"(D177)"),
+                                "raw": (text or "")[:80]})
+                    _held.append(t["id"])
+            if _held:
+                hits = [t for t in hits if t["id"] not in _held]
+                if not hits:
+                    save_state(st)
+                    return
     # GREEN-WHEN ARM (3614: 'Be ready to book gains ... when you see them in
     # Green'): don't book red — arm and close only once price is past the short
     # strike; already-green ones close now.
