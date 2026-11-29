@@ -403,7 +403,8 @@ def quote_for(t):
 # ran blind — the ITM guard parked James's winning 4747 and the D160 replica
 # entered 4709 with no spot at all.
 _UND_QUOTE = {"SPXW": "SPX500", "SPX": "SPX500", "RUTW": "US2000",
-              "RUT": "US2000", "NDX": "NAS100", "SPX500": "SPX500"}
+              "RUT": "US2000", "US2000": "US2000", "NDX": "NAS100",
+              "SPX500": "SPX500"}
 
 
 _LIST_CACHE = {}
@@ -457,7 +458,8 @@ def _under_quote(under):
     roots stay on the CFD feed, which is the venue's own level."""
     sym = _UND_QUOTE.get((under or "").upper(), (under or "").upper())
     _u = str(under or "").upper()
-    idx = _u in _INDEX_ROOTS or _u in ("SPX500", "NDX100", "ES", "NQ", "SPXW500")
+    idx = _u in _INDEX_ROOTS or _u in ("SPX500", "NDX100", "US2000",
+                                      "ES", "NQ", "SPXW500")
     def _bb():
         try:
             q = bbc().get_quote(sym)
