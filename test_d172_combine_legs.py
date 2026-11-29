@@ -16,11 +16,15 @@ runs PRE-combine and keys off the TEXT, which never contains a combo).
 
 Run: python test_d172_combine_legs.py   (exit 0 = green)
 """
+import datetime
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import james_pipe as jp          # noqa: E402
+# D146: pin the US clock — the fixtures say "for 11/27"; once the real US
+# date rolls past 11/27 the expiry gate parks every entry ("already past").
+jp.us_today = lambda: datetime.date(2026, 11, 27)
 import james_exec as je          # noqa: E402
 from james_core import Leg       # noqa: E402
 

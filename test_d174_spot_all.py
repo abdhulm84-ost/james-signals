@@ -9,11 +9,15 @@ or it parks (spot guard unavailable), never sends unchecked.
 
 Run: python test_d174_spot_all.py   (exit 0 = green)
 """
+import datetime
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import james_pipe as jp          # noqa: E402
+# D146: pin the US clock — the fixtures say "for 11/27"; once the real US
+# date rolls past 11/27 the expiry gate parks every entry ("already past").
+jp.us_today = lambda: datetime.date(2026, 11, 27)
 
 FAILS = []
 

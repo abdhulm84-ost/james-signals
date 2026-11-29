@@ -3121,7 +3121,14 @@ _TICK_STOP = {"ALL", "THE", "OUR", "MY", "PL", "AND", "ON", "OF", "FOR", "TO",
               # TradingView session vocabulary, read off chart images (4047):
               # "Break PMH" / "PMH" / "NYFP1" / "1.16x range (Europe)"
               "PMH", "PML", "PDH", "PDL", "NYFP", "NYFP1", "RANGE", "BREAK",
-              "EUROPE", "ASIA", "LONDON", "SPX5"}
+              "EUROPE", "ASIA", "LONDON", "SPX5",
+              # D184: clock/timezone tokens misread as tickers ("12 CST" ->
+              # CST, msg 4756) — a bogus scope shadows the family fallback.
+              # Only unambiguous clock tokens: 2-letter forms stay out
+              # (ET = Energy Transfer, AM = Antero, PM = Philip Morris).
+              "CST", "EST", "MST", "PST", "CDT", "EDT", "MDT", "PDT",
+              "UTC", "GMT", "CET", "CEST", "JST", "AEST", "AEDT",
+              "NZST", "NZDT", "HST", "AKST", "IST", "DST"}
 
 
 def scope_instruments(text):
@@ -6859,7 +6866,16 @@ def trade_card_text(t):
         return (f"⏳ DEFERRED {t['instrument']} {t['direction']} [BLACKBULL]\n"
                 f"{t['symbol']} — {t.get('fill_note') or 'waiting for market'}\n"
                 f"Will retry; expires unfilled in {CFG['max_open_retry_hours']}h.")
-    if t.get("executor") == "opt" and t["status"] == "pending":
+    if t.get("executor") == "tradier":
+        # D182: option singles route to Tradier (the PDD/IWM/UNG orders);
+        # the legacy map assumed Tiger and labeled a Tradier pending as
+        # TIGER-PENDING (and an open_tradier as SIM) — the venue printed on
+        # the card must be the executor that actually holds the order.
+        src = {"pending": "OPT-TRADIER-PENDING",
+               "open_tradier": "OPT-TRADIER",
+               "close_pending": "OPT-TRADIER-CLOSING"}.get(
+                   t["status"], "OPT-TRADIER")
+    elif t.get("executor") == "opt" and t["status"] == "pending":
         src = "OPT-TIGER-PENDING"
     else:
         src = {"open_tiger": "TIGER", "open_dry": "DRY", "open_bb": "BLACKBULL",
@@ -9100,6 +9116,37 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
         act = "entry"
         norm["action"] = "entry"
     if act in ("exit", "update"):
+        # D183 (2026-11-29): the brain-"exit" direction had NO text check —
+        # a bare "80%" (msg 4751: a status with his position shot) rode the
+        # brain's label into the exit engine; the image-scope gave it strikes
+        # and the engine matched=1 — saved only because the position was
+        # already close_pending. Every genuine command form carries an
+        # ACTION_VERB (the D121 list) or is an explicit close; without one
+        # the message is a STATUS and the engine never runs. act=="update"
+        # (Targets/SL) carries no verb BY DESIGN — updates revise levels,
+        # never close — so they keep their path untouched.
+        if act == "exit" and not ACTION_VERB.search(text or "") \
+                and not is_explicit_close(text):
+            _cls83 = non_entry_class(text)
+            log(f"msg {msg_id}: brain said 'exit' but the text carries no "
+                f"exit command — {_cls83} (D183), not traded")
+            ledger_row({"event": _cls83.upper(), "msg_id": msg_id,
+                        "instrument": norm.get("instrument"),
+                        "direction": norm.get("direction"),
+                        "reason": f"brain said exit, no exit command in text "
+                                  f"— {_cls83} (D183)",
+                        "raw": (text or "")[:160]})
+            if _cls83 in ("narrative", "prediction", "hold"):
+                try:
+                    import trade_lifecycle as _tlc
+                    _tlc.comment_lifecycle(f"LC-{msg_id}", msg_id,
+                                           (norm or {}).get("instrument") or "",
+                                           f"{_cls83}: {(text or '')[:60]}",
+                                           text or "")
+                except Exception:
+                    pass
+            save_state(st)
+            return
         handle_exit_update(act, norm, msg_id, st, text)
         return
     # EXPLICIT-CLOSE routing (L27): "Sell to Close X n Buy to close Y" names legs
@@ -9346,8 +9393,15 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
     # beside a position shot IS that shot).
     if not named and norm.get("img_strikes"):
         named |= {float(x) for x in norm["img_strikes"]}
+    # D184: the brain's instrument label goes through the same stoplist —
+    # a bogus label ("12 CST" -> CST, msg 4756) must not become the exit's
+    # whole scope (it shadows the family fallback and prints nonsense like
+    # "no open position in CST").
+    _br_inst = norm.get("instrument")
+    if _br_inst and str(_br_inst).upper() in _TICK_STOP:
+        _br_inst = None
     uset = {_canon_underlying(x) for x in (scope_instruments(text) |
-                                           ({norm["instrument"]} if norm["instrument"] else set()))}
+                                           ({_br_inst} if _br_inst else set()))}
     uset.discard(None)
     if uset:
         hits = [t for t in st.get("open", {}).values()
