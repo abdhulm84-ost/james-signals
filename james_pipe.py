@@ -7704,9 +7704,14 @@ def manage_once(st):
                 check_fill(t)
             if t["status"] == "pending":
                 if not market_open_now():
-                    if t.get("status") != "queued":
+                    if not t.get("_queue_logged"):
                         # keep it resting across the shut hours; the timer does
-                        # not move (open_hours_between already returns 0 here)
+                        # not move (open_hours_between already returns 0 here).
+                        # D185: log ONCE — the old status!="queued" guard was
+                        # dead (the status is never set to "queued"), so every
+                        # manage cycle re-logged the same line (212+ copies in
+                        # the weekend log, degrading the audit greps).
+                        t["_queue_logged"] = True
                         t["fill_note"] = ("entry queued — market shut, will fill "
                                           "on the open" if t.get("order_id")
                                           else "entry queued — market shut")
