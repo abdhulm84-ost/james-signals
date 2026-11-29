@@ -8862,6 +8862,16 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
         norm["img_strikes"] = card["img_strikes"]
     if isinstance(card, dict) and card.get("img_legs"):
         norm["img_legs"] = card["img_legs"]
+    # B2: the ADVISORY lane (read-only, 2026-11-30) — the gap-filler for the
+    # unclear / missing / typo'd instructions (the expiry conflicts, the
+    # shorthand pairs, the bare status claims, the portfolio snapshots). It
+    # writes advisory rows + scoreable notes; it NEVER places or closes
+    # anything, and a B2 failure can never touch the flow.
+    try:
+        import b2_advisory
+        b2_advisory.advise(text, norm, msg_id, st)
+    except Exception as _b2e:
+        log(f"B2 advisory skipped msg {msg_id}: {type(_b2e).__name__}: {_b2e}")
     if isinstance(card, dict):
         for _k in ("img_credit", "img_qty"):
             if card.get(_k) is not None:
