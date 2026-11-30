@@ -113,6 +113,19 @@ except Exception as e:
           False, str(e))
 b2.advise = _orig
 
+# ---- D192: the post-merge re-fire writes image-derived advisories ----------
+b2.CSV.unlink(missing_ok=True)
+jp._advisory_refire({"message_on_image": "portfolio row SPXW 7325 / 7335 Calls exp "
+                                         "2026-11-30 pnl 675.0",
+                     "img_strikes": [7325.0, 7335.0], "instrument": "SPXW"},
+                    "", "9870", {"seen_msg": {}, "open": {}, "closed": {},
+                                 "alerts_today": 0})
+import csv as _csv
+_rows = list(_csv.DictReader(b2.CSV.open(encoding="utf-8")))
+check("B2: the post-merge re-fire writes the snapshot advisory (D192)",
+      any(r["kind"] == "snapshot" and r["msg_id"] == "9870" for r in _rows),
+      str(_rows))
+
 b2.CSV.unlink(missing_ok=True)
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

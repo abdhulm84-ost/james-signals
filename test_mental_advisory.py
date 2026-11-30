@@ -66,6 +66,11 @@ r = hit("Waiting for a pull back to enter Bear calls again",
         {"instrument": "SPXW"})
 check("MA: the pull-back re-entry words fire pullback",
       r and r[0] == "pullback", str(r))
+_ma_pp = ma._pre_position("Pl book gains on SPX Bear calls if online so we "
+                          "can wait for pull back to enter Shorts again",
+                          {"instrument": "SPXW"}, ST)
+check("MA: the 'wait for' exclusion blocks pre-position (live 4775 class)",
+      _ma_pp is None, str(_ma_pp))
 
 # ---- 2. the write, the dedupe ---------------------------------------------
 rows = ma.advise("80% on all of them", {"instrument": "RUTW"}, "9850", ST)

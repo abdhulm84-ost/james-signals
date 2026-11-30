@@ -8714,6 +8714,26 @@ def _exit_fast(text, st):
     return next(iter(_inss.values())) if len(_inss) == 1 else None
 
 
+def _advisory_refire(card, text, msg_id, st):
+    """D192 (2026-11-30): re-run the advisory lanes (B2 + mental) AFTER the
+    image-fields merge — their main-flow hook fired before message_on_image
+    existed, so image-derived advisories (the snapshot class) never wrote
+    (msgs 4770/4772/4773). The (msg_id, kind) dedupe keeps text-derived rows
+    single. Advisory only — a failure is logged, never raised."""
+    try:
+        _n2 = {"message_on_image": (card or {}).get("message_on_image"),
+               "img_strikes": (card or {}).get("img_strikes"),
+               "instrument": (card or {}).get("instrument"),
+               "expiry": (card or {}).get("expiry")}
+        import b2_advisory as _b2a
+        _b2a.advise(text, _n2, msg_id, st)
+        import mental_advisory as _maa
+        _maa.advise(text, _n2, msg_id, st)
+    except Exception as _ae:
+        log(f"advisory re-fire skipped msg {msg_id}: "
+            f"{type(_ae).__name__}: {_ae}")
+
+
 def _parse_trade(text, msg_id, photo, st, tries, stale=False):
     """Hermes parse + execute. Hermes failure = queued for retry (quota/rate limits
     are transient); after max retries it's ledgered as PARSE_FAIL and dropped.
@@ -8835,6 +8855,11 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
                     lvls = f.get("chart_levels") or []
                     if (msg_img and msg_img.lower() not in (text or "").lower()) or lvls:
                         push("🖼️ IMAGE CONTENT (msg %s): %s | levels: %s | review against the text parse." % (msg_id, msg_img or "-", lvls or "-"), st)
+                    # D192: the advisory lanes see the merged fields NOW —
+                    # their main-flow hook fired before message_on_image
+                    # existed (4770/4772/4773's snapshot advisories never
+                    # wrote). The (msg_id, kind) dedupe keeps singles.
+                    _advisory_refire(card, text, msg_id, st)
             except Exception as e:
                 log(f"image enrichment failed msg {msg_id}: {type(e).__name__}: {e}")
         th = threading.Thread(target=_enrich, daemon=True)

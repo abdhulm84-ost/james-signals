@@ -110,9 +110,9 @@ def _pre_position(t, norm, st):
         return None
     if not jp.ACTION_VERB.search(t or "") and not jp.entry_language(t or ""):
         return None
-    # a WAIT is not an entry ("Waiting for a pull back to enter again" is the
+    # a WAIT is not an entry ("wait for a pull back to enter again" is the
     # pull-back watch, not a pre-position)
-    if re.search(r"\bwaiting\b|\bwatch(?:ing)?\s+for\b"
+    if re.search(r"\bwait(?:ing)?\s+for\b|\bwatch(?:ing)?\s+for\b"
                  r"|\bwill\s+(?:enter|buy|sell)\b", t or "", re.I):
         return None
     fam = _family(norm, t)
