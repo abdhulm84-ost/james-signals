@@ -258,11 +258,20 @@ def on_close(t):
         outcome = f"closed pnl {pnl:+.0f}"
         if exit_px is not None:
             outcome += f" @ {exit_px:.2f}"
+        # a never-filled cancel has NO position to score against — the rows
+        # resolve as 'moot' (except the pullback watch, which stays armed:
+        # his re-entry words can still come, e.g. msg 4775's own "wait for
+        # pull back to enter Shorts again")
+        _note = str(t.get("fill_note") or "")
+        _cancelled = "CANCELLED unfilled" in _note or (
+            pnl == 0.0 and exit_px == 0.0 and t.get("entry") not in (None, 0))
 
         def _resolve(r):
             kind = r.get("kind")
             if kind == "pullback":
-                return outcome + " (no re-entry)", "wrong"
+                return None            # the watch stays armed — never resolve
+            if _cancelled:
+                return "entry cancelled — never filled (no position)", "moot"
             ref = r.get("ref") or ""
             if kind == "dip-book" and ref and exit_px is not None:
                 try:
@@ -292,8 +301,10 @@ def on_close(t):
                     continue
                 if r.get("family") != fam:
                     continue
-                o, s = _resolve(r)
-                r["outcome"], r["score"] = o, s
+                _res = _resolve(r)
+                if _res is None:
+                    continue
+                r["outcome"], r["score"] = _res
                 n += 1
             if n:
                 with path.open("w", newline="", encoding="utf-8") as f:

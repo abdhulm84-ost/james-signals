@@ -122,6 +122,24 @@ _dip2 = [r for r in _csv.DictReader(ma.CSV.open(encoding="utf-8"))
 check("MA: holding beat the dip (close better than ref) -> wrong",
       _dip2 and _dip2[0]["score"] == "wrong", str(_dip2))
 
+# ---- 3b. a never-filled cancel: moot, and the pull-back watch stays armed ---
+ma.advise("buy QQQ 640C at 2 for 12/5", {"instrument": "QQQ"}, "9855", ST)
+ma.advise("Waiting for a pull back to enter again", {"instrument": "QQQ"},
+          "9856", ST)
+ma.advise("80% on all of them", {"instrument": "QQQ"}, "9857", ST)
+ma.on_close({"id": "T4", "instrument": "QQQ", "direction": "short",
+             "entry": 2.0, "pnl": 0.0, "exit_price": 0.0,
+             "fill_note": "entry CANCELLED unfilled — play closed"})
+_qq = {r["kind"]: r for r in _csv.DictReader(ma.CSV.open(encoding="utf-8"))
+       if r["msg_id"] in ("9855", "9856", "9857")}
+check("MA: a cancelled entry scores the rows moot (never 'wrong')",
+      _qq.get("pre-position", {}).get("score") == "moot"
+      and _qq.get("claim", {}).get("score") == "moot",
+      str(_qq))
+check("MA: the pull-back watch survives a cancel (never resolved at close)",
+      _qq.get("pullback", {}).get("score") == "pending",
+      str(_qq.get("pullback")))
+
 # ---- 4. isolation: a lane crash can never touch the flow -------------------
 _orig = ma.advise
 ma.advise = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
