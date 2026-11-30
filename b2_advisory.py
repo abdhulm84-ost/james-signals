@@ -92,6 +92,11 @@ def _claim_status(t, norm):
         return None
     if jp.ACTION_VERB.search(t or ""):
         return None                      # a command (trim/book/take...), not a status
+    # D189 (2026-11-30): a DISCOUNT % is not a trade claim — msg 4765's
+    # "40% discount ... Promo code - NOFEE40" fired the first live advisory
+    # on a promo. Promo/discount contexts never carry trade claims.
+    if re.search(r"discount|promo\s*code|use\s+promo|%\s*off\b", t or "", re.I):
+        return None
     return ("claim-status",
             f"the claim +{m.group(1)}% (no command) — a status; the score "
             f"resolves against the tape (the claims ledger)",

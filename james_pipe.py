@@ -656,6 +656,14 @@ def _lc_finish(t, event="EXIT", detail="", raw=""):
     Tradier close, option close, BB close, manage-loop retires...). Writes
     nothing when the trade never opened a lifecycle (order failed at
     placement) — no dangling EXIT rows. Advisory only, never raises."""
+    # the mental-mode lane resolves its rows against the OUTCOME at every
+    # booking (one choke point for every close path) — advisory only.
+    if event == "EXIT" and isinstance(t, dict):
+        try:
+            import mental_advisory as _ma
+            _ma.on_close(t)
+        except Exception:
+            pass
     try:
         import trade_lifecycle as _tlc
         tid = t.get("id") if isinstance(t, dict) else None
@@ -1887,11 +1895,13 @@ def open_option_trade(card, msg_id, st, text=None):
         return
     # D161 (2026-11-25): same order-door gate as open_multileg_tradier — an
     # image-attached message must carry entry evidence to open a trade.
+    # D188: the photo itself counts (the merged fields land late).
     _img = bool((card or {}).get("message_on_image")
                 or (card or {}).get("img_strikes")
                 or (card or {}).get("img_legs")
                 or (card or {}).get("credit_from_image")
-                or (card or {}).get("img_credit") is not None)
+                or (card or {}).get("img_credit") is not None
+                or (card or {}).get("_has_photo"))
     if _img and not entry_evidence(text if text is not None
                                    else (card or {}).get("_raw_text"), card):
         ledger_row({**(card or {}), "event": "STATUS", "msg_id": msg_id,
@@ -4962,11 +4972,16 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # resting entry nobody ordered. Image-less card-only spreads keep the 3284
     # contract (trusted brain geometry, tested). No evidence on an image =
     # record the status and stop — never an order.
+    # D188 (2026-11-30): also image-borne when the message HAS a photo — the
+    # merged fields above can land AFTER judgment (TL4762 opened off a bare
+    # position shot at 01:26:18; its fields merged at 01:27:57). The photo
+    # itself is known synchronously.
     _img = bool((norm or {}).get("message_on_image")
                 or (norm or {}).get("img_strikes")
                 or (norm or {}).get("img_legs")
                 or (norm or {}).get("credit_from_image")
-                or (norm or {}).get("img_credit") is not None)
+                or (norm or {}).get("img_credit") is not None
+                or (norm or {}).get("_has_photo"))
     if _img and not entry_evidence(text, norm):
         ledger_row({**(norm or {}), "event": "STATUS", "msg_id": msg_id,
                     "reason": "image without entry language/ticket wording "
@@ -6525,6 +6540,10 @@ def validate_card(card, text=""):
             cand = next(iter(caps))
             if cand != (norm.get("instrument") or "").upper():
                 norm["instrument"] = cand
+    # D188: carry the synchronous photo flag into the norm (the merged image
+    # fields may still be in flight — this one is always on time).
+    if isinstance(card, dict):
+        norm["_has_photo"] = bool(card.get("_has_photo"))
     return True, "ok", norm
 
 
@@ -8769,6 +8788,11 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
     # On timeout the trade proceeds at the safest qty (1) and the thread still
     # fills the card gaps afterwards — never blocked indefinitely.
     if photo and Path(photo).exists():
+        # D188 (2026-11-30): the photo EXISTS NOW while the merged image
+        # fields land LATE (the enrich thread finished 99s after TL4762 had
+        # already opened off a bare position shot). Mark the card SYNCHRONOUSLY
+        # so the D161 order door can never miss an image.
+        card["_has_photo"] = True
         def _enrich(card=card, photo=photo, msg_id=msg_id, text=text):
             try:
                 f = extract_image_fields(photo, CFG)
@@ -8874,6 +8898,16 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
         b2_advisory.advise(text, norm, msg_id, st)
     except Exception as _b2e:
         log(f"B2 advisory skipped msg {msg_id}: {type(_b2e).__name__}: {_b2e}")
+    # MENTAL-MODE advisory (read-only, 2026-11-30): his playbook's
+    # recommendations (book the first dip / pre-position / conviction claims /
+    # pull-back re-entry) recorded as advisory rows and scored against each
+    # outcome — "then we know where that mental mode stands". Never orders;
+    # a failure can never touch the flow.
+    try:
+        import mental_advisory
+        mental_advisory.advise(text, norm, msg_id, st)
+    except Exception as _mae:
+        log(f"mental advisory skipped msg {msg_id}: {type(_mae).__name__}: {_mae}")
     if isinstance(card, dict):
         for _k in ("img_credit", "img_qty"):
             if card.get(_k) is not None:

@@ -98,11 +98,19 @@ class _CapClose:
 
 _jp_push, _jp_log, _jp_save = jp.push, jp.log, jp.save_state
 _jp_led, _jp_tr = jp.ledger_row, jp._TRADIER
+_jp_mark, _jp_anchor = jp.spread_mark, jp._anchor_spot
 jp.push = lambda *a, **k: None
 jp.log = lambda *a, **k: None
 jp.save_state = lambda *a, **k: None
 jp.ledger_row = lambda *a, **k: None
 jp._TRADIER = lambda: _CapClose()
+# D191 (2026-11-30): pin the MARK + the anchor spot — both read LIVE quotes.
+# The fixture passed only while the market was shut (mark None -> the D135
+# width cap 20); when the CFD session opened, spread_mark returned 7.0 and
+# the limit tightened to mark x 1.30 = 9.1. The quote-class twin of the D146
+# clock-pin: a fixture must never depend on the live tape.
+jp.spread_mark = lambda t: None
+jp._anchor_spot = lambda *a, **k: None
 try:
     t_spread = {"id": "TW1", "executor": "tradier", "status": "open_tradier",
                 "direction": "short", "qty": 9, "instrument": "SPXW",
@@ -111,6 +119,15 @@ try:
     check("D135: credit-spread close is a debit limit AT width (20)",
           _CLOSES and _CLOSES[-1][0] == 20.0 and _CLOSES[-1][1] == 9,
           str(_CLOSES[-1] if _CLOSES else None))
+
+    # the live-mark regime, pinned: min(width, mark x 1.30) tightens to 9.1
+    jp.spread_mark = lambda t: 7.0
+    _CLOSES.clear()
+    jp.close_trade(dict(t_spread), 0, "stop test", {})
+    check("D135: with a mark the limit tightens to mark x 1.30 (9.1)",
+          _CLOSES and abs(_CLOSES[-1][0] - 9.1) < 1e-9 and _CLOSES[-1][1] == 9,
+          str(_CLOSES[-1] if _CLOSES else None))
+    jp.spread_mark = lambda t: None
 
     t_single = {"id": "TW2", "executor": "tradier", "status": "open_tradier",
                 "direction": "short", "qty": 1, "instrument": "WMT",
@@ -128,6 +145,7 @@ try:
 finally:
     jp.push, jp.log, jp.save_state = _jp_push, _jp_log, _jp_save
     jp.ledger_row, jp._TRADIER = _jp_led, _jp_tr
+    jp.spread_mark, jp._anchor_spot = _jp_mark, _jp_anchor
 
 check("source: close_trade holds the D135 width cap",
       "D135" in inspect.getsource(jp.close_trade))
