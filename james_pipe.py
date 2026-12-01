@@ -3198,6 +3198,21 @@ def exit_command_wins(text):
     'Book <strikes>' (mgmt verb + named structures, no sell/buy verb) is an
     exit too — bare 'take small' is a SIZE note, not an exit (lotto style)."""
     t = text or ""
+    # D212 (2026-12-02): the IMPERATIVE rule — a verb inside a conditional
+    # or recap ("If anyone MISSED BOOKING gains, still it is in gains") is
+    # not a command (msg 4841). With D209 live, a false exit would wrongly
+    # cancel the mirrors — the command form must be imperative:
+    # clause-initial ("Book gains", "SPX below 7400, Book gains") or
+    # 'pl/please'-prefixed ("Pl book gains if still holding…").
+    _imperative = False
+    for _m in ACTION_VERB.finditer(t):
+        _pre = t[:_m.start()]
+        if (not _pre.strip()) or re.search(r"[.,;]\s*$", _pre) or \
+                re.search(r"\bpl(?:ease)?\s*$", _pre, re.I):
+            _imperative = True
+            break
+    if not _imperative:
+        return False
     # mask the noun uses of 'close' before reading it as a verb
     t = re.sub(r"\bclose\s+to\b", "near", t, flags=re.I)
     t = re.sub(r"\b(yesterday|today|week|month)(?:'?s)?\s+close\b",
