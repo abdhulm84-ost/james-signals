@@ -98,8 +98,13 @@ jp.open_multileg_tradier(
          {"action": "sell", "strike": 7225.0, "right": "call"},
          {"action": "buy", "strike": 7240.0, "right": "call"}]}},
     "Sell SPX 7225C n Buy 7240C n collect $10 for today", "9903", st())
-check("D166: text credits repair to the mid as before",
-      len(PLACED) == 1 and abs(float(PLACED[0].credit) - 8.2) < 1e-9,
+# D199 (2026-12-01): the OLD expectation ("text credits repair to the mid")
+# is the market-cross policy that cost 4795 (his 9.45 rebased to the 6.20
+# market, filled 34% below his ask). The policy is now: a TEXT credit is HIS
+# words (the order rests at HIS price, fill-or-nothing); the mid-repair
+# serves IMAGE misreads only (the D166 original class).
+check("D199: text credits keep HIS price (no mid-repair)",
+      len(PLACED) == 1 and abs(float(PLACED[0].credit) - 8.2) >= 1e-9,
       str([p.credit for p in PLACED]))
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")

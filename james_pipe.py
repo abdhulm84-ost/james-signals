@@ -3785,13 +3785,28 @@ def _pk_seen():
     global _PK_SEEN
     if _PK_SEEN is None:
         _PK_SEEN = set()
-        if PKL.exists():
-            with PKL.open(encoding="utf-8") as f:
+        _p = _park_csv_path()
+        if _p.exists():
+            with _p.open(encoding="utf-8") as f:
                 for r in csv.DictReader(f):
                     _PK_SEEN.add((str(r.get("msg_id") or ""),
                                   (r.get("reason") or "")[:60],
                                   (r.get("raw") or "")[:60]))
     return _PK_SEEN
+
+
+def _park_csv_path():
+    """D200 (2026-12-01): test runs write the .test lane — the LIVE
+    parking_lot.csv must never thicken with fixture rows, and the D42
+    seen-set must not silently swallow a test's ledger evidence (the D198
+    refusal row vanished on every rerun because fixture rows polluted the
+    live dedupe index). The D132 doctrine, applied to the park register."""
+    try:
+        if _is_test_run():
+            return HERE / "parking_lot.test.csv"
+    except Exception:
+        pass
+    return PKL
 
 
 _TS = {}                              # msg_id -> message SEND epoch (link timestamps)
@@ -3872,7 +3887,7 @@ def park_signal(norm, msg_id, text, why):
            # only (D36's rule, finally applied to the park register).
            "raw": (text or "")}
     PKL.parent.mkdir(exist_ok=True)
-    new = not PKL.exists()
+    new = not _park_csv_path().exists()
     # D42: one row per (msg, reason, raw) — the register must not thicken when
     # a message is reprocessed. A test spy forwarded here and re-parked fixture
     # messages on every suite run (msg 928 reached 312 copies); a re-park with
@@ -3881,7 +3896,7 @@ def park_signal(norm, msg_id, text, why):
     if _key in _pk_seen():
         return
     _pk_seen().add(_key)
-    with PKL.open("a", newline="", encoding="utf-8") as f:
+    with _park_csv_path().open("a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=PARK_COLS)
         if new:
             w.writeheader()
@@ -5628,7 +5643,18 @@ def open_multileg_tradier(norm, text, msg_id, st):
     if _cred_g is not None and _w_g > 0:
         _mid_g = spread_credit_mid(under, expiry, legs_raw)
         if _mid_g and _mid_g > 0:
-            if abs(float(_cred_g) - _mid_g) / _mid_g > 0.25:
+            # D199 (2026-12-01): the mid-repair is for IMAGE-sourced credits
+            # ONLY (the 4685 misread class). A TEXT-stated credit is HIS
+            # words — the D35/D179 text-wins doctrine: keep it as the order
+            # price (fill-or-nothing at his number, the way he fills). The
+            # old repair rebased 4795's 9.45 to the 6.20 market and the
+            # drift/quality gates all read the market against itself.
+            _img_credit = bool(norm.get("credit_from_image")
+                               or norm.get("img_credit") is not None
+                               or (tcredit is None
+                                   and (norm.get("img_strikes")
+                                         or norm.get("message_on_image"))))
+            if _img_credit and abs(float(_cred_g) - _mid_g) / _mid_g > 0.25:
                 log(f"multileg msg {msg_id}: credit repaired {_cred_g:.2f} -> {_mid_g:.2f} (chain mid)")
                 push("CREDIT REPAIRED (msg %s) read %.2f, chain mid %.2f - sizing and P&L anchor off the mid." % (msg_id, _cred_g, _mid_g), st)
                 ledger_row({**norm, "event": "CREDITFIX", "msg_id": msg_id,
@@ -5743,25 +5769,32 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # the capture week's replay proves the score).
     try:
         import entry_confidence as _ec
-        _ec_res = _ec.advise(norm, text or "", msg_id, st, under=under,
-                             legs=legs_raw,
-                             tcredit=(tcredit or norm.get("entry")),
-                             expiry=expiry)
-        # D198 (2026-12-01): a >30% UNFAVOURABLE gap vs his number means the
-        # edge is gone before we enter (the D164 chase-guard philosophy
-        # applied to the entry price). Msg 4795 filled 6.20 against his
-        # 9.45 ask and lost on a bounce his cushion survived — refuse.
-        if any("late:" in str(_r)
-               for _r in (_ec_res or {}).get("reasons") or []):
-            park_signal(norm, msg_id, text,
-                        "entry refused: >30% unfavourable gap vs his number "
-                        "— the edge is gone (D198)")
-            log(f"multileg msg {msg_id}: D198 refused the entry — >30% "
-                f"unfavourable gap vs his number")
-            save_state(st)
-            return
+        _ec_res = None
+        try:
+            import entry_confidence as _ec
+            _ec_res = _ec.advise(norm, text or "", msg_id, st, under=under,
+                                 legs=legs_raw,
+                                 tcredit=(tcredit or norm.get("entry")),
+                                 expiry=expiry)
+        except Exception:
+            _ec_res = None
     except Exception:
         pass
+    # D198 (2026-12-01): a >30% UNFAVOURABLE gap vs his number means the
+    # edge is gone before we enter (the D164 chase-guard philosophy
+    # applied to the entry price). Msg 4795 filled 6.20 against his
+    # 9.45 ask and lost on a bounce his cushion survived — refuse. The
+    # refusal lives OUTSIDE the advisory try: a conf failure is advisory,
+    # the refusal is deliberate.
+    if any("late:" in str(_r)
+           for _r in (_ec_res or {}).get("reasons") or []):
+        park_signal(norm, msg_id, text,
+                    "entry refused: >30% unfavourable gap vs his number "
+                    "— the edge is gone (D198)")
+        log(f"multileg msg {msg_id}: D198 refused the entry — >30% "
+            f"unfavourable gap vs his number")
+        save_state(st)
+        return
     # D77: compare the REQUESTED size against the ticket BEFORE our ceiling is
     # applied. Comparing post-cap made the "exceeds" branch unreachable (both
     # sides were 1) — the guard could never fire. The semantics are now exact:
