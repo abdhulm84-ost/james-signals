@@ -2533,6 +2533,10 @@ def check_tradier_close(t, st):
         t["status"] = ("open_tradier_stock" if t.get("executor") == "tradier_stock"
                        else "open_tradier")
         t["fill_note"] = f"close order {st_close} — still open, will retry"
+        # D201: a rejected close sets the backoff — the ladder must not
+        # re-send into a refusing venue every cycle (the rejected-order
+        # spam class).
+        t["_close_retry_at"] = time.time() + 1800
         ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
         log(f"tradier close {st_close} {t['id']} — back to open")
         push(f"⚠️ CLOSE {st_close} {t['instrument']} {t['id']} — position stays "
@@ -6898,6 +6902,20 @@ def check_fill(t):
 
 
 def close_trade(t, exit_price, reason, st):
+    # D201 (2026-12-01): the close-attempt BACKOFF. A rejecting venue (the
+    # market shut / the sandbox's dying day) turned the D137 ladder into a
+    # re-send loop — the Tradier UI filled with dozens of rejected closes.
+    # One attempt per 30 minutes while the venue refuses; the open (or a
+    # healthy venue) resumes naturally.
+    try:
+        if t.get("_close_retry_at") and \
+                time.time() < float(t["_close_retry_at"]):
+            log(f"close backoff {t['id']}: the venue is refusing — the next "
+                f"attempt at "
+                f"{time.strftime('%H:%M', time.localtime(float(t['_close_retry_at'])))}")
+            return
+    except Exception:
+        pass
     if t.get("executor") == "bb":
         close_trade_bb(t, reason, st)
         return
