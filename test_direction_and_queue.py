@@ -72,8 +72,12 @@ check("narrative + bear call -> short",
       run("market looks heavy here", "long", BEAR_CALL) == "short")
 check("narrative + call debit -> stays long",
       run("market looks heavy here", "long", CALL_DEBIT) == "long")
-check("status message with real strikes still trades",
-      run("We are holding 7640/7630 Bull Puts", "long", BULL_PUT) == "short")
+# D193 (2026-12-01): the OLD expectation ("still trades") is exactly the
+# policy the 4809 incident overturned — a status message never opens, even
+# when it names real strikes. The doctrine: a wrong trade is worse than a
+# missed one (D134/D161/MISS-7280 all say the same).
+check("status message with real strikes never trades (D193)",
+      run("We are holding 7640/7630 Bull Puts", "long", BULL_PUT) is None)
 
 # ---- queue while shut ----
 t = {"id": "Q1", "instrument": "SPXW", "status": "pending", "opened": "2026-11-09 14:00:00",
