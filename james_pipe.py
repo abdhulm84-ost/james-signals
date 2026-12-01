@@ -4434,6 +4434,16 @@ def _TRADIER():
         if _is_test_run():          # D132: never build a live executor in tests
             _TRADIER_INST = _TestTradier()
             return _TRADIER_INST
+        # D202 (2026-12-01): the VENUE SWITCH — the Alpaca paper failover
+        # (options level 3, $100k options BP, the user's backup when
+        # Tradier refuses). One config key: "option_venue": "alpaca".
+        if str(CFG.get("option_venue") or "").lower() == "alpaca":
+            try:
+                import alpaca_exec
+                _TRADIER_INST = alpaca_exec.AlpacaOptionsExecutor()
+                return _TRADIER_INST
+            except Exception:
+                pass          # fail-safe: fall through to Tradier
         from james_exec import TradierExecutor, TradierConfig
         try:
             # venue from config (sandbox default); prod is additionally
