@@ -97,11 +97,20 @@ class _RecSPX(_Rec):
 
 SENT.clear()
 res = ex.place(_RecSPX())
-check("D203: the index roots refuse on Alpaca (the manual class)",
-      (not res.ok) and "not available" in str(res.reason), str(res.reason))
-check("D203: the equity roots still trade (GS-class)",
+# D205: the D203 blocklist was WRONG (Alpaca accepted SPXW overnight) —
+# the venue decides now; the index roots carry only an advisory note.
+check("D205: the index roots ATTEMPT (the venue decides — no pre-refusal)",
+      res.ok and "index root" in str(res.reason), str(res.reason))
+check("D205: the equity roots still trade (GS-class)",
       ex.place(_Rec()).ok, "GS-class root refused")
 
+
+SENT.clear()
+res = ex.close({"opt_id": "GS 261204C00830000", "direction": "long",
+                "qty": 1, "expiry": "2026-12-04"}, limit_price=10.6)
+check("D205: the single-option close parses the opt_id into the OCC",
+      res.ok and SENT and SENT[0][2]["symbol"] == "GS261204C00830000"
+      and SENT[0][2]["side"] == "sell", str(res.reason))
 
 # ---- 5. the auto-failover flip (the config side only; the restart stubbed)
 import sandbox_probe as sp

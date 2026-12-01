@@ -16,6 +16,7 @@ Run: python alpaca_exec.py --probe   (a read-only account/clock check)
 """
 import json
 import pathlib
+import re
 import sys
 import time
 import urllib.request
@@ -112,11 +113,13 @@ class AlpacaOptionsExecutor:
                                  reason="no expiry on record")
         root = (getattr(rec, "underlying", "") or
                 getattr(rec, "symbol", "") or "").upper()
-        if root in ALPACA_UNTRADED:
-            return je.ExecResult(ok=False, venue=self.venue,
-                                 reason=f"{root}: not available on Alpaca "
-                                        f"(index options) — the manual "
-                                        f"class (D203)")
+        # D205 (2026-12-02): the D203 blocklist was WRONG — Alpaca accepted
+        # SPXW261204C07335000 overnight (a live order, canceled later) and
+        # the guard blocked 5 legitimate entries. The VENUE decides: attempt
+        # the order and let its reject (with the D201 backoff) tell the
+        # truth. The advisory note flags the index roots for awareness only.
+        _note = " [index root — verify the venue accepts it]" \
+            if root in ALPACA_UNTRADED else ""
         direction = (getattr(rec, "direction", "") or "long").lower()
         limit = abs(getattr(rec, "credit", 0) or 0) or None
         ids, errs = [], []
@@ -135,7 +138,8 @@ class AlpacaOptionsExecutor:
         if ids and not errs:
             return je.ExecResult(ok=True, venue=self.venue,
                                  order_id=",".join(ids),
-                                 reason=f"{len(ids)} leg order(s) placed")
+                                 reason=f"{len(ids)} leg order(s) placed"
+                                        f"{_note}")
         return je.ExecResult(ok=bool(ids), venue=self.venue,
                              order_id=",".join(ids) or None,
                              reason="; ".join(errs)[:200] or "placed")
@@ -145,6 +149,33 @@ class AlpacaOptionsExecutor:
         legs = [l for l in (trade.get("legs") or [])
                 if (l[0] if not isinstance(l, dict) else l.get("strike"))]
         if not legs:
+            # D205 (2026-12-02): the single-option close — the GS class has
+            # no legs list (the opt_id form). "no legs to close" left the
+            # close retry-looping all night (the ALERT spam).
+            opt = str(trade.get("opt_id") or "")
+            if opt:
+                parts = opt.split()
+                if len(parts) >= 2:
+                    root = parts[0]
+                    rest = parts[1]
+                    m = re.match(r"(\d{2})(\d{2})(\d{2})([CP])([\d.]+)$", rest)
+                    if m:
+                        yymmdd = m.group(1) + m.group(2) + m.group(3)
+                        # the opt_id's strike field is ALREADY the OCC
+                        # 8-digit strike*1000 — use it raw
+                        sym = f"{root}{yymmdd}{m.group(4)}{m.group(5)}"
+                        side = ("sell" if str(trade.get("direction") or "long")
+                                .lower() == "long" else "buy")
+                        r = self._submit(sym, side,
+                                         qty or trade.get("qty") or 1,
+                                         limit_price)
+                        if r["ok"]:
+                            return je.ExecResult(
+                                ok=True, venue=self.venue,
+                                order_id=str((r.get("data") or {}).get("id")),
+                                reason="the single-option close placed")
+                        return je.ExecResult(ok=False, venue=self.venue,
+                                             reason=str(r.get("reason"))[:120])
             return je.ExecResult(ok=False, venue=self.venue,
                                  reason="no legs to close")
         ids, errs = [], []
