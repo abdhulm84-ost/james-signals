@@ -52,14 +52,14 @@ class _Rec:
     expiry = "2026-12-01"
     direction = "short"
     credit = 7.55
-    underlying = "SPXW"
+    underlying = "GS"
     qty = 1
 
 
 res = ex.place(_Rec())
 check("D202: a 2-leg spread submits per-leg with the right OCC symbols",
       res.ok and len(SENT) == 2
-      and SENT[0][2]["symbol"] == "SPXW261201C07350000"
+      and SENT[0][2]["symbol"] == "GS261201C07350000"
       and SENT[0][2]["side"] == "sell" and SENT[1][2]["side"] == "buy",
       str([(s[2].get("symbol"), s[2].get("side")) for s in SENT]))
 check("D202: the limit goes out at HIS credit (the D199 discipline)",
@@ -67,7 +67,7 @@ check("D202: the limit goes out at HIS credit (the D199 discipline)",
       str(SENT[0][2]))
 
 SENT.clear()
-res = ex.close({"symbol": "SPXW", "expiry": "2026-12-01", "qty": 1,
+res = ex.close({"symbol": "GS", "expiry": "2026-12-01", "qty": 1,
                 "legs": [[7350.0, "call", "sell"], [7365.0, "call", "buy"]]},
                limit_price=6.04)
 check("D202: the close mirrors the legs (the sold side buys back)",
@@ -89,6 +89,34 @@ check("D202: unset/other -> Tradier remains the default (fail-safe)",
       getattr(inst, "venue", "") != "alpaca", str(getattr(inst, "venue", "")))
 jp._TRADIER_INST = None
 jp._is_test_run = lambda: True   # restore the D132 behaviour
+
+# ---- 4. the D203 ticker guard (the index roots never trade on Alpaca) -----
+class _RecSPX(_Rec):
+    underlying = "SPXW"
+
+
+SENT.clear()
+res = ex.place(_RecSPX())
+check("D203: the index roots refuse on Alpaca (the manual class)",
+      (not res.ok) and "not available" in str(res.reason), str(res.reason))
+check("D203: the equity roots still trade (GS-class)",
+      ex.place(_Rec()).ok, "GS-class root refused")
+
+
+# ---- 5. the auto-failover flip (the config side only; the restart stubbed)
+import sandbox_probe as sp
+import subprocess as _sp
+_tmp_cfg = pathlib.Path("_t_d202_config.json")
+_tmp_cfg.write_text('{"option_venue": ""}', encoding="utf-8")
+_orig_cfg, _orig_run = sp.CFG, sp.subprocess.run
+sp.CFG = _tmp_cfg
+sp.subprocess.run = lambda *a, **k: None
+res = sp.flip_to_alpaca()
+_c = json.loads(_tmp_cfg.read_text(encoding="utf-8")) if False else     __import__("json").loads(_tmp_cfg.read_text(encoding="utf-8"))
+check("D203: the auto-flip sets option_venue=alpaca in the config",
+      res == "ok" and _c.get("option_venue") == "alpaca", f"{res} {_c}")
+sp.CFG, sp.subprocess.run = _orig_cfg, _orig_run
+_tmp_cfg.unlink(missing_ok=True)
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

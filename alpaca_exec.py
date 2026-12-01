@@ -22,6 +22,14 @@ import urllib.request
 
 ENV_PATH = pathlib.Path(r"F:\Projects on Trading\Telegram-AMD-Executor\.env")
 BASE = "https://paper-api.alpaca.markets/v2"
+
+# D203 (2026-12-01): the ticker guard — Alpaca does not offer the INDEX
+# options (the CBOE roots). Those cannot fail over and stay the manual
+# class; equity/ETF roots (GS/PDD/UNG/SPY/QQQ/IWM...) trade fine. The
+# adapter says so plainly instead of generating reject spam.
+ALPACA_UNTRADED = {"SPX", "SPXW", "SPX500", "SPXPM", "RUT", "RUTW",
+                   "NDX", "NDXW", "US2000", "VIX"}
+
 Cols = None  # (unused; kept for import compatibility)
 
 
@@ -104,6 +112,11 @@ class AlpacaOptionsExecutor:
                                  reason="no expiry on record")
         root = (getattr(rec, "underlying", "") or
                 getattr(rec, "symbol", "") or "").upper()
+        if root in ALPACA_UNTRADED:
+            return je.ExecResult(ok=False, venue=self.venue,
+                                 reason=f"{root}: not available on Alpaca "
+                                        f"(index options) — the manual "
+                                        f"class (D203)")
         direction = (getattr(rec, "direction", "") or "long").lower()
         limit = abs(getattr(rec, "credit", 0) or 0) or None
         ids, errs = [], []
