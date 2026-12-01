@@ -2014,10 +2014,21 @@ def open_option_trade(card, msg_id, st, text=None):
     # get — warns, never blocks (v1 advisory).
     try:
         import entry_confidence as _ec
-        _ec.advise(card, text or "", msg_id, st,
-                   under=str(o.get("underlying") or "").split()[0],
-                   legs=[], tcredit=card.get("entry"),
-                   expiry=o.get("expiry") or card.get("expiry"))
+        _ec_res = _ec.advise(card, text or "", msg_id, st,
+                             under=str(o.get("underlying") or "").split()[0],
+                             legs=[], tcredit=card.get("entry"),
+                             expiry=o.get("expiry") or card.get("expiry"))
+        # D198: the same refusal at the single-leg door (the >30%
+        # unfavourable class refuses; the 5-30% tiers warn only).
+        if any("late:" in str(_r)
+               for _r in (_ec_res or {}).get("reasons") or []):
+            park_signal(card, msg_id, text,
+                        "entry refused: >30% unfavourable gap vs his number "
+                        "— the edge is gone (D198)")
+            log(f"opt msg {msg_id}: D198 refused the entry — >30% "
+                f"unfavourable gap vs his number")
+            save_state(st)
+            return
     except Exception:
         pass
     raw_under = o["underlying"]
@@ -5604,6 +5615,16 @@ def open_multileg_tradier(norm, text, msg_id, st):
                             or norm.get("img_strikes")
                             or norm.get("message_on_image")):
         _cred_g = norm.get("entry")
+    # D198 (2026-12-01): keep HIS stated number even when the repair
+    # rebases to the chain mid — the drift gate must compare the market to
+    # HIS ask. The repair blinded it: 4795 filled 6.20 against his 9.45
+    # (34% unfavourable) and the drift read 0% because both sides had been
+    # the mid.
+    try:
+        if _cred_g is not None:
+            norm["his_credit"] = float(_cred_g)
+    except (TypeError, ValueError):
+        pass
     if _cred_g is not None and _w_g > 0:
         _mid_g = spread_credit_mid(under, expiry, legs_raw)
         if _mid_g and _mid_g > 0:
@@ -5722,8 +5743,23 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # the capture week's replay proves the score).
     try:
         import entry_confidence as _ec
-        _ec.advise(norm, text or "", msg_id, st, under=under, legs=legs_raw,
-                   tcredit=(tcredit or norm.get("entry")), expiry=expiry)
+        _ec_res = _ec.advise(norm, text or "", msg_id, st, under=under,
+                             legs=legs_raw,
+                             tcredit=(tcredit or norm.get("entry")),
+                             expiry=expiry)
+        # D198 (2026-12-01): a >30% UNFAVOURABLE gap vs his number means the
+        # edge is gone before we enter (the D164 chase-guard philosophy
+        # applied to the entry price). Msg 4795 filled 6.20 against his
+        # 9.45 ask and lost on a bounce his cushion survived — refuse.
+        if any("late:" in str(_r)
+               for _r in (_ec_res or {}).get("reasons") or []):
+            park_signal(norm, msg_id, text,
+                        "entry refused: >30% unfavourable gap vs his number "
+                        "— the edge is gone (D198)")
+            log(f"multileg msg {msg_id}: D198 refused the entry — >30% "
+                f"unfavourable gap vs his number")
+            save_state(st)
+            return
     except Exception:
         pass
     # D77: compare the REQUESTED size against the ticket BEFORE our ceiling is

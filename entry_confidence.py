@@ -172,7 +172,11 @@ def check_entry(norm, text="", under=None, legs=None, tcredit=None,
                     mid = None
         if mid and tcredit:
             try:
-                _m, _h = float(mid), float(tcredit)
+                _m = float(mid)
+                # D198: the drift reference is HIS stated number — the
+                # credit-repair rebases tcredit to the chain mid and would
+                # make the comparison vacuous (market vs market = 0%).
+                _h = float((norm or {}).get("his_credit") or tcredit)
                 # D195: the SIGNED drift — only the UNFAVOURABLE side warns
                 # (the old abs() flagged a favourable +19% fill as '33% off'
                 # and missed GS's real +9.5% unfavourable one). Debit (we
