@@ -6934,6 +6934,39 @@ def check_fill(t):
         log(f"fill check failed order {t['order_id']}: {type(e).__name__}: {e}")
 
 
+def _cancel_entry(t, why, st):
+    """D209 (2026-12-02): cancel a RESTING entry at the venue and book it
+    zero (the TL4762 outcome). The D173 verify: a raced fill keeps the
+    real position. Used by the option-A carve (his exit closes the play —
+    the mirrors resting behind it are stale)."""
+    oid = t.get("order_id")
+    if oid:
+        try:
+            _TRADIER().cancel(oid)
+        except Exception as e:
+            log(f"cancel {t.get('id')}: {type(e).__name__}: {e}")
+        try:
+            st_after, fill_after = _tradier_close_status(oid)
+        except Exception:
+            st_after, fill_after = None, None
+        if st_after and "FILL" in str(st_after).upper() and fill_after:
+            log(f"cancel raced a FILL on {t.get('id')} — the book keeps the "
+                f"real position (D173)")
+            return
+    t["status"] = "closed"
+    t["exit_price"] = 0.0
+    t["exit_ts"] = now()
+    t["pnl"] = 0.0
+    t["fill_note"] = f"entry CANCELLED unfilled — {why}"
+    st.setdefault("closed", {})[t["id"]] = t
+    st.get("open", {}).pop(t["id"], None)
+    ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+    try:
+        _lc_finish(t, "EXIT", f"{t['fill_note']} | PnL $0.00 (never filled)")
+    except Exception:
+        pass
+
+
 def close_trade(t, exit_price, reason, st):
     # D201 (2026-12-01): the close-attempt BACKOFF. A rejecting venue (the
     # market shut / the sandbox's dying day) turned the D137 ladder into a
@@ -9796,20 +9829,29 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
     # explicit cancel/abandon instruction, never by a trim/exit.
     if hits and not re.search(r"\b(cancel|abandon|unfilled|not filled|never filled)\b",
                               text or "", re.I):
-        _filled_only = [t for t in hits
-                        if str(t.get("status")) not in
-                        ("pending_entry", "pending", "pending_open")]
-        if len(_filled_only) != len(hits):
-            log(f"exit msg {msg_id}: {len(hits) - len(_filled_only)} unfilled "
-                f"entr(y/ies) excluded from the trim/exit scope (D67)")
+        _pst = ("pending_entry", "pending", "pending_open")
+        _filled_only = [t for t in hits if str(t.get("status")) not in _pst]
+        _unfilled = [t for t in hits if str(t.get("status")) in _pst]
+        # D209 (2026-12-02, the user's option A): his exit closes the PLAY —
+        # the mirrors resting behind it are stale (TL4762, TL4767, and the
+        # 2026-12-01 queue of 8). Cancel them at the venue, book zero. The
+        # D67 scar (msg 4271's missed ~$3,560) is the accepted cost at the
+        # qty-1 ceiling — "a wrong trade is worse than a missed one".
+        for _t in _unfilled:
+            _cancel_entry(_t, f"his exit (msg {msg_id}) closed the play — the "
+                              f"mirror entry is stale (D209)", st)
+        if _unfilled:
+            log(f"exit msg {msg_id}: {len(_unfilled)} mirror entr(y/ies) "
+                f"cancelled behind the exit (D209)")
         hits = _filled_only
         if not hits:
-            push("ℹ️ EXIT/TRIM (msg %s) — nothing FILLED matched; unfilled "
-                 "entries left alone (they cancel on their own if stale, D67)"
-                 % msg_id, st)
+            push("ℹ️ EXIT/TRIM (msg %s) — nothing FILLED matched; %d mirror "
+                 "entr(y/ies) cancelled behind the exit (D209)"
+                 % (msg_id, len(_unfilled)), st)
             ledger_row({**norm, "event": "EXIT", "msg_id": msg_id,
-                        "reason": "exit/trim matched only unfilled entries — "
-                                  "left alone (D67)", "raw": (text or "")[:80]})
+                        "reason": f"exit matched only unfilled entries — "
+                                  f"{len(_unfilled)} mirror(s) cancelled "
+                                  f"(D209)", "raw": (text or "")[:80]})
             save_state(st)
             return
     # TIME SCOPE: 'tomorrow's bear calls' / 'bear calls of tomorrow' filter by
