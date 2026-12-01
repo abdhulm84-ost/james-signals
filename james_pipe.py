@@ -493,6 +493,74 @@ def bad_print_spot(spot, strikes):
     return 0.4 * min(ks) <= S <= 2.5 * max(ks)
 
 
+def _mins_to_bell():
+    """Minutes until the 16:00 New York close (negative after it)."""
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        now = datetime.now(ZoneInfo("America/New_York"))
+        bell = now.replace(hour=16, minute=0, second=0, microsecond=0)
+        return (bell - now).total_seconds() / 60.0
+    except Exception:
+        return 999.0
+
+
+def _expiry_anchor_hold(t):
+    """D197 (2026-12-01): the EXPIRY ANCHOR — True when the mark-stop must
+    stand down. A 0DTE CREDIT spread whose short strikes are ALL still OTM
+    vs the REAL spot is winning exactly as designed; the 0DTE mark whipsaw
+    (a spike to 7.00 on a 5.32 stop) cost ~$1,680 of full-credit settles on
+    11-30 (TL4786/4787/4795 all expired at 0 after their stops fired on
+    spikes). The stop runs normally the moment the real spot crosses a short
+    strike (the thesis is broken), on a missing/implausible print (fail-
+    safe), or inside the last 30 minutes (the bell window)."""
+    if str(t.get("expiry") or "")[:10] != us_session_for_today().isoformat()[:10]:
+        return False                      # 0DTE only
+    legs = t.get("legs") or []
+    if len(legs) < 2:
+        return False
+    try:
+        if _legs_are_debit(legs):
+            return False                  # debits keep their stops
+    except Exception:
+        return False
+    if _mins_to_bell() <= 30:
+        return False                      # the endgame keeps its stops
+    shorts = []
+    for l in legs:
+        try:
+            if isinstance(l, dict):
+                k = float(l.get("strike"))
+                r = str(l.get("right") or "c").lower()[:1]
+                a = str(l.get("action") or "b").lower()[:1]
+            else:
+                k = float(l[0])
+                r = str(l[1] or "c").lower()[:1]
+                a = str(l[2] or "b").lower()[:1]
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if a == "s":
+            shorts.append((k, r))
+    if not shorts:
+        return False
+    spot = _under_quote(_canon_underlying(
+        t.get("opt_underlying") or t.get("instrument") or "")
+        or t.get("instrument"))
+    try:
+        spot = float(spot)
+    except (TypeError, ValueError):
+        return False                      # no spot -> the stop runs
+    if not bad_print_spot(spot, [k for k, _ in shorts]):
+        return False                      # an implausible print -> the stop runs
+    # intact = EVERY short strike still OTM
+    for k, r in shorts:
+        if r == "c" and spot >= k:
+            return False                  # a short call ITM: broken
+        if r == "p" and spot <= k:
+            return False                  # a short put ITM: broken
+    return True
+
+
 def stop_mark_ok(mark, t):
     """D176: a stop/target must never fire on a physically impossible mark.
     A spread's mark lives in [0, width] — TL4696's stop fired on 36.00 for a
@@ -7981,8 +8049,19 @@ def manage_once(st):
             # D194 (2026-12-01): guard the STOP too — a targets-only trade
             # (stop None: the 4-leg fly TL4802 skipped the synth stop) made
             # `mk >= t["stop"]` crash the WHOLE manage step every cycle.
+            # D197 (2026-12-01): the expiry anchor — a winning 0DTE credit
+            # spread keeps its stop on the bench while the real spot says
+            # the thesis is intact (see _expiry_anchor_hold).
+            _anchor_hold = False
+            try:
+                _anchor_hold = _expiry_anchor_hold(t)
+            except Exception:
+                _anchor_hold = False
+            if _anchor_hold:
+                log(f"D197 anchor {t['id']}: stop stood down — the short "
+                    f"strike is OTM vs the real spot (0DTE, thesis intact)")
             if mk is not None and t.get("stop") is not None \
-                    and mk >= t["stop"]:
+                    and mk >= t["stop"] and not _anchor_hold:
                 close_trade(t, t["stop"],
                             f"stop hit ({mk:.2f} >= {t['stop']:.2f})", st)
                 continue
