@@ -108,6 +108,7 @@ check("D161: a real text entry still places (no over-blocking)",
 PLACED.clear(); PUSHES.clear(); LEDGER.clear()
 jp.open_multileg_tradier(
     {"instrument": "SPXW", "direction": "short", "entry": 6.8,
+     "expiry": "2026-12-04",
      "spread": {"type": "credit", "legs": [
          {"action": "sell", "strike": 7640.0, "right": "put"},
          {"action": "buy", "strike": 7630.0, "right": "put"}],

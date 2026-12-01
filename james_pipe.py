@@ -2105,6 +2105,18 @@ def open_option_trade(card, msg_id, st, text=None):
     expiry = _signal_expiry(o.get("expiry"), text, asof=_asof_for_msg(msg_id, st))
     if len(str(expiry)) == 8:
         expiry = f"{str(expiry)[:4]}-{str(expiry)[4:6]}-{str(expiry)[6:]}"
+    # D206 (2026-12-02): the same no-date park at the single-leg door — a
+    # guessed contract is a wrong-trade risk (the TL4567 class).
+    if not o.get("expiry") and not _DATE_STATED.search(
+            text if text is not None else (card.get("_raw_text") or "")):
+        ledger_row({**(card or {}), "event": "EXPIRY_GUESS", "msg_id": msg_id,
+                    "reason": f"no visible date — PARKED (the {expiry} "
+                              f"guess refused, D206)",
+                    "raw": (text or card.get("rationale") or "")[:80]})
+        log(f"opt msg {msg_id}: D206 parked — no date, the {expiry} guess "
+            f"refused")
+        save_state(st)
+        return
     # reject expiries that are already gone; a signal can arrive after the close.
     # Compare against the US session date, not the NZ clock (msg 3669 'for 10/30'
     # arrived US morning and was rejected by an NZ date already on 10/31).
@@ -5594,12 +5606,23 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # A guessed expiry must be LOUD and recorded on the trade.
     if expiry and not norm.get("expiry") and not _DATE_STATED.search(text or ""):
         norm["expiry_guessed"] = True
-        push("⚠️ EXPIRY GUESSED (msg %s) — no date in text or image; booked "
-             "%s via the next-Friday fallback. Verify — exit scope will "
-             "decide on this date." % (msg_id, expiry), st)
+        # D206 (2026-12-02): a GUESSED expiry must not TRADE. TL4567 rode a
+        # wrong contract to -$700 on the next-Friday guess; msg 4827 would
+        # have taken 12/4 while his shot said 12/1. "A wrong trade is worse
+        # than a missed one" — park the no-date entry; the image evidence or
+        # his next words settle the contract.
+        park_signal(norm, msg_id, text,
+                    f"expiry not stated — the next-Friday guess ({expiry}) "
+                    f"is a wrong-contract risk (D206); parked")
+        push("⚠️ PARKED (msg %s) — no date in text or image; the %s guess "
+             "is a wrong-contract risk (D206). Re-send with the date and "
+             "it trades." % (msg_id, expiry), st)
         ledger_row({**norm, "event": "EXPIRY_GUESS", "msg_id": msg_id,
-                    "reason": f"no visible date — fallback to {expiry}",
+                    "reason": f"no visible date — PARKED (the {expiry} "
+                              f"guess refused, D206)",
                     "raw": (text or "")[:80]})
+        save_state(st)
+        return
     # advisory: does this underlying report inside the trade's life?
     _earnings_advisory(under, expiry, msg_id)
     # DESIGN (2026-11-18): re-tag with the RESOLVED underlying so the arrival row
@@ -7596,6 +7619,15 @@ def text_bracket(text):
     sr = {}
     for m in re.finditer(r"\b([SR][1-3])\s*:\s*\$?(\d{3,5}(?:\.\d+)?)", t, re.I):
         sr[m.group(1).upper()] = float(m.group(2))
+    # D207 (2026-12-02): the typo guard — a level far outside its family
+    # ("S2:$269800" for 26,980; the regex's 5-digit cap already truncates
+    # the 10x class, but a gross outlier must never become a ladder target).
+    _vals = sorted(v for v in sr.values() if v)
+    if len(_vals) >= 3:
+        _med = _vals[len(_vals) // 2]
+        if _med:
+            sr = {k: v for k, v in sr.items()
+                  if v is None or (_med / 3 <= float(v) <= _med * 3)}
     return {"up": float(up.group(1)) if up else None,
             "down": float(dn.group(1)) if dn else None, "sr": sr}
 
