@@ -144,24 +144,70 @@ def check_entry(norm, text="", under=None, legs=None, tcredit=None,
             legs = (norm.get("spread") or {}).get("legs") or []
         if tcredit is None:
             tcredit = norm.get("entry")
-        # ---- 1. realistic fill: slippage vs his stated number -------------
+        # ---- 1. realistic fill: SIGNED slippage vs his stated number ------
         if mid is None and legs:
             try:
                 import james_pipe as jp
                 mid = jp.spread_credit_mid(under, expiry, legs)
             except Exception:
                 mid = None
+        # D195 (2026-12-01): single options drift too — build a 1-leg
+        # package from the card so the check RUNS (GS 830C: filled 15.0 vs
+        # his 13.7 ask = +9.5% unfavourable and completely unflagged,
+        # because legs==[] skipped the whole block).
+        if mid is None and not legs:
+            try:
+                _o = (norm or {}).get("option") or {}
+                if _o.get("strike"):
+                    legs = [{"strike": float(_o["strike"]),
+                             "right": str(_o.get("right") or "call")[:1],
+                             "action": "buy"}]
+            except Exception:
+                pass
+            if legs:
+                try:
+                    import james_pipe as jp
+                    mid = jp.spread_credit_mid(under, expiry, legs)
+                except Exception:
+                    mid = None
         if mid and tcredit:
             try:
-                slip = abs(float(mid) - float(tcredit)) / \
-                    max(abs(float(tcredit)), 0.01)
+                _m, _h = float(mid), float(tcredit)
+                # D195: the SIGNED drift — only the UNFAVOURABLE side warns
+                # (the old abs() flagged a favourable +19% fill as '33% off'
+                # and missed GS's real +9.5% unfavourable one). Debit (we
+                # pay): paying MORE is bad. Credit (we collect): collecting
+                # LESS is bad. The single-leg lane is always a BUY, so
+                # 1-leg packages are debit (the D136 helper classifies
+                # singles as credit — never trust it there).
+                _debt = True
+                if len(legs or []) >= 2:
+                    try:
+                        import james_pipe as _jp
+                        # _legs_are_debit takes book TUPLES — dict legs
+                        # silently read as credit, flipping the sign
+                        _lt = [(float(l.get("strike")),
+                                str(l.get("right") or "c")[:1],
+                                str(l.get("action") or "b")[:1])
+                               if isinstance(l, dict) else tuple(l)
+                               for l in legs]
+                        _debt = bool(_jp._legs_are_debit(_lt))
+                    except Exception:
+                        _debt = True
+                slip = ((_m - _h) if _debt else (_h - _m)) / \
+                    max(abs(_h), 0.01)
                 if slip > 0.30:
                     score -= 30
-                    reasons.append(f"late: market {mid:g} vs his "
-                                   f"{float(tcredit):g} ({slip*100:.0f}% off)")
+                    reasons.append(f"late: market {_m:g} vs his {_h:g} "
+                                   f"({slip*100:.0f}% unfavourable)")
                 elif slip > 0.15:
                     score -= 15
-                    reasons.append(f"drift: {slip*100:.0f}% off his number")
+                    reasons.append(f"drift: {slip*100:.0f}% unfavourable "
+                                   f"vs his number")
+                elif slip > 0.05:
+                    score -= 5
+                    reasons.append(f"entry gap: {slip*100:.1f}% unfavourable "
+                                   f"vs his ask")
             except (TypeError, ValueError):
                 pass
         # ---- 2. quality at the CURRENT price -------------------------------
