@@ -347,6 +347,7 @@ def check_delivery(audit):
     # pipe process alive
     pid = (HERE / "pipe.pid")
     alive = False
+    pidn = None
     if pid.exists():
         try:
             pidn = int(pid.read_text().strip())
@@ -355,7 +356,25 @@ def check_delivery(audit):
             alive = bool(k)
         except Exception:
             pass
-    rec("OPS", "pipe process alive", alive, f"pid {pid.read_text().strip() if pid.exists() else '?'}")
+    if not alive:
+        # D204 (2026-12-01): a missing/stale pipe.pid must never false-alarm
+        # (the watchdog relaunches the pipe without leaving the file). Fall
+        # back to the PROCESS query and repair the file.
+        try:
+            import subprocess as _sp
+            out = _sp.run(["powershell", "-Command",
+                           "(Get-CimInstance Win32_Process -Filter "
+                           "\"Name='python.exe'\" | Where-Object { "
+                           "$_.CommandLine -match 'james_pipe' } | "
+                           "Select-Object -First 1 ProcessId).ProcessId"],
+                          capture_output=True, text=True, timeout=30)
+            pidn = int((out.stdout or "0").strip() or 0)
+            alive = pidn > 0
+            if alive:
+                pid.write_text(str(pidn), encoding="utf-8")
+        except Exception:
+            pass
+    rec("OPS", "pipe process alive", alive, f"pid {pidn or '?'}")
     ok = ok and alive
     return ok
 
