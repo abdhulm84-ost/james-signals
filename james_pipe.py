@@ -1911,6 +1911,17 @@ def open_option_trade(card, msg_id, st, text=None):
         log(f"opt msg {msg_id}: D161 image without entry evidence — status only")
         save_state(st)
         return
+    # D193 (2026-12-01): the same status-report refusal at the single-leg
+    # door (the D134 pattern, both doors).
+    if status_report_text(text if text is not None
+                          else (card or {}).get("_raw_text")):
+        ledger_row({**(card or {}), "event": "STATUS", "msg_id": msg_id,
+                    "reason": "status report (held/%/loss) — never an "
+                              "order (D193)",
+                    "raw": (text or "")[:80]})
+        log(f"opt msg {msg_id}: D193 status report — status only")
+        save_state(st)
+        return
     # D163 (2026-11-26): same-strike leg collision at the single-leg door too
     _o1 = card.get("option") or {}
     _cf = leg_position_conflict(
@@ -2734,6 +2745,22 @@ def _fast_open_window():
         return -600 <= (n - o).total_seconds() <= 600
     except Exception:
         return False
+
+
+def status_report_text(text):
+    """D193 (2026-12-01): the message is a STATUS REPORT (held / %-claim /
+    loss report), not an entry call — no entry verb, and the status wording
+    is present. Msg 4809 ("Small loss on 7335/7350 Bear calls — position
+    closed at loss") opened TL4809 through the family-word hole. A wrong
+    trade is worse than a missed one."""
+    if entry_language(text or ""):
+        return False
+    return bool(re.search(
+        r"\b(?:are\s+)?holding\b|\bstill\s+holding\b|\bwe\s+will\s+see\b"
+        r"|\bholding\s+all\b"
+        r"|\b(?:small|big|took|booked|closed at(?:\s+a)?)\b.{0,24}\bloss\b"
+        r"|\bloss on\b|\bat a loss\b"
+        r"|\b\d{1,3}\s*%\s*(?:up|down|on\b)", text or "", re.I))
 
 
 def entry_evidence(text, norm):
@@ -4991,6 +5018,17 @@ def open_multileg_tradier(norm, text, msg_id, st):
             f"status only")
         save_state(st)
         return
+    # D193 (2026-12-01): a STATUS REPORT never opens — even when the text
+    # names the leg strikes (the D134 pattern: the card dies AND the door
+    # refuses). Msg 4809's loss report became TL4809 with a guessed expiry.
+    if status_report_text(text):
+        ledger_row({**(norm or {}), "event": "STATUS", "msg_id": msg_id,
+                    "reason": "status report (held/%/loss) — never an "
+                              "order (D193)",
+                    "raw": (text or "")[:80]})
+        log(f"multileg msg {msg_id}: D193 status report — status only")
+        save_state(st)
+        return
     from james_core import Record as _R, MsgClass as _M, Action as _A, Leg as _L
     sp = norm.get("spread") or {}
     legs_raw = sp.get("legs") or []
@@ -6483,6 +6521,14 @@ def validate_card(card, text=""):
         _status = bool(re.search(
             r"\b(?:are\s+)?holding\b|\bstill\s+holding\b|\bwe\s+will\s+see\b"
             r"|\bholding\s+all\b", text or "", re.I))
+        # D193 (2026-12-01): a LOSS REPORT is a STATUS — msg 4809's
+        # "Small loss on 7335/7350 Bear calls — position closed at loss"
+        # opened TL4809 through the family-word intent hole with a GUESSED
+        # expiry. The same doctrine as D134: status-derived entries lose.
+        if not _status:
+            _status = bool(re.search(
+                r"\b(?:small|big|took|booked|closed at(?:\s+a)?)\b.{0,24}"
+                r"\bloss\b|\bloss on\b|\bat a loss\b", text or "", re.I))
         # D134 (2026-11-21): a bare '<n>% up' mark is a STATUS even when it
         # names a family — '10% up' (4535) and '30% up on bull puts' (4522)
         # report on positions JAMES already holds; the image beside them is
@@ -6496,9 +6542,11 @@ def validate_card(card, text=""):
                        and not entry_language(text)
                        and not ACTION_VERB.search(text or ""))
         _status = _status or _pct_status
+        # D193: the family word alone never intends an entry on a STATUS
+        # (the loss-report/held/%-claim classes need a real entry call).
         _intent = bool(entry_language(text)
                        or (re.search(r"\b(bull\s+puts?|bear\s+calls?)\b", text or "", re.I)
-                           and not _pct_status)
+                           and not _pct_status and not _status)
                        or not _status)
         if _pct_status:
             norm["_pct_status"] = True
@@ -6521,6 +6569,15 @@ def validate_card(card, text=""):
             elif len(real) != len(_legs_c):
                 norm["spread"]["legs"] = real
                 norm["spread"]["_inferred"] = True
+        # D193 (2026-12-01): a STATUS's geometry never becomes an entry —
+        # even when the text names the leg strikes. Msg 4809 ("Small loss
+        # on 7335/7350 Bear calls — position closed at loss") traded its
+        # own loss REPORT (TL4809, expiry guessed) because the text-strikes
+        # path keeps the card legs and _intent never ran. Status-derived
+        # entries lose (the D134 doctrine) — kill the spread here unless a
+        # real entry call is present.
+        if norm.get("spread") and _status and not entry_language(text):
+            norm["spread"] = None
     # TEXT % MARK: '20% up' / '35% on' is the profit mark — carry it into the
     # book mark when no image percentage exists.
     if norm.get("pct_actual") is None:
@@ -7914,7 +7971,11 @@ def manage_once(st):
                 mk = None
             if mk is not None:
                 t["_exit_mark"] = mk      # D129: decision mark for fill check
-            if mk is not None and mk >= t["stop"]:
+            # D194 (2026-12-01): guard the STOP too — a targets-only trade
+            # (stop None: the 4-leg fly TL4802 skipped the synth stop) made
+            # `mk >= t["stop"]` crash the WHOLE manage step every cycle.
+            if mk is not None and t.get("stop") is not None \
+                    and mk >= t["stop"]:
                 close_trade(t, t["stop"],
                             f"stop hit ({mk:.2f} >= {t['stop']:.2f})", st)
                 continue
