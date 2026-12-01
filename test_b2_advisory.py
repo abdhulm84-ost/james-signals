@@ -63,6 +63,18 @@ check("B2c: a bare claim with no command fires the claim-status",
       r and r[0] == "claim-status" and "+80%" in r[2], str(r))
 check("B2c: a real command is not a status",
       hit("trim 80% on rut bear calls", {}) is None)
+# ---- D211: the qualitative + mixed claim capture --------------------------
+check("B2c: the qualitative claim fires (the capture gap: no %/no $)",
+      hit("SPX below 7329, Nice drop on it", {}) is not None
+      and hit("SPX below 7329, Nice drop on it", {})[0] == "claim-status",
+      str(hit("SPX below 7329, Nice drop on it", {})))
+check("B2c: the claim FORM records beside a command (the mixed class)",
+      hit("100% on IWM Puts, Pl book gains", {}) is not None,
+      str(hit("100% on IWM Puts, Pl book gains", {})))
+check("B2c: the SIZE form beside a command stays silent ('trim 80%')",
+      hit("trim 80% on rut bear calls", {}) is None)
+check("B2c: the counterfactual ('would have made gains') is not a claim",
+      hit("otherwise we would have made lot more gains", {}) is None)
 check("B2c: a discount % is not a claim (D189 — msg 4765 promo)",
       hit("40% discount, use Promo code NOFEE40", {}) is None
       and hit("40% off with code SAVE40", {}) is None)

@@ -56,6 +56,12 @@ check("MA: his entry words fire pre-position",
 r = hit("80% on all of them", {"instrument": "RUTW"})
 check("MA: a bare % claim fires claim (conviction)",
       r and r[0] == "claim" and "+80%" in r[1], str(r))
+r = hit("Nice drop on it", {"instrument": "SPXW"})
+check("MA: the qualitative claim fires (D211 capture)",
+      r and r[0] == "claim" and "qualitative" in r[1], str(r))
+r = ma._claim("100% on IWM Puts, Pl book gains", {"instrument": "IWM"}, ST)
+check("MA: the mixed claim+command records the claim (D211)",
+      r and r[0] == "claim", str(r))
 r = hit("$600 with spx bear calls", {"instrument": "SPXW"})
 check("MA: a $ claim fires claim", r and r[0] == "claim" and "$600" in r[1],
       str(r))

@@ -87,20 +87,40 @@ def _shorthand(t, norm):
 def _claim_status(t, norm):
     """(c) a bare '% on X' with no command — a status, not an instruction."""
     jp = _jp()
-    m = re.search(r"\b(\d{1,3})\s*%", t or "")
-    if not m:
-        return None
-    if jp.ACTION_VERB.search(t or ""):
-        return None                      # a command (trim/book/take...), not a status
-    # D189 (2026-11-30): a DISCOUNT % is not a trade claim — msg 4765's
-    # "40% discount ... Promo code - NOFEE40" fired the first live advisory
-    # on a promo. Promo/discount contexts never carry trade claims.
-    if re.search(r"discount|promo\s*code|use\s+promo|%\s*off\b", t or "", re.I):
-        return None
-    return ("claim-status",
-            f"the claim +{m.group(1)}% (no command) — a status; the score "
-            f"resolves against the tape (the claims ledger)",
-            f"claim +{m.group(1)}%")
+    t = t or ""
+    m = re.search(r"\b(\d{1,3})\s*%", t)
+    if m:
+        # D211 (2026-12-02): the claim FORM ('100% on X') records even
+        # beside a command ("100% on IWM Puts, Pl book gains"); the SIZE
+        # form ('trim 80%') is the action, not a claim.
+        # the SIZE form ('trim 80%') = the action verb sits RIGHT BEFORE
+        # the %; the claim form ('100% on X') is bare before it.
+        if re.search(r"\b(?:trim|cut|size|reduce|add|take|book|close|cover)"
+                     r"\w*\b[^.\n]{0,12}\b" + re.escape(m.group(1))
+                     + r"\s*%", t, re.I):
+            return None                  # the size form beside a command
+        if not re.search(r"\b" + re.escape(m.group(1)) + r"\s*%\s*on\b", t, re.I) \
+                and jp.ACTION_VERB.search(t):
+            return None                  # a command, not a claim
+        # D189 (2026-11-30): a DISCOUNT % is not a trade claim (the promo).
+        if re.search(r"discount|promo\s*code|use\s+promo|%\s*off\b", t, re.I):
+            return None
+        return ("claim-status",
+                f"the claim +{m.group(1)}% — a status; the score resolves "
+                f"against the tape (the claims ledger)",
+                f"claim +{m.group(1)}%")
+    # D211: the QUALITATIVE class (the capture gap — no %, no $): the
+    # "Nice drop on it" / "in nice gains" / "Big bounce on X" claims.
+    q = re.search(r"\b(?:made|making|in|nice|big|good)\s+(?:[\w]+\s+){0,2}?"
+                  r"(?:gains?|profits?)\b"
+                  r"|\b(?:bounce[d]?|drop(?:ped)?|rally(?:ing)?)\s+"
+                  r"(?:on|in|with)\b", t, re.I)
+    if q and not re.search(r"\b(would|could|might have)\b", t, re.I):
+        return ("claim-status",
+                f"the qualitative claim: '{q.group(0).strip()}' — the D211 "
+                f"capture (the score resolves against the price outcome)",
+                f"claim {q.group(0).strip()}")
+    return None
 
 
 def _snapshot(t, norm):

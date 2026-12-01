@@ -124,19 +124,37 @@ def _pre_position(t, norm, st):
 def _claim(t, norm, st):
     """His %/money claims = the playbook's conviction signal."""
     jp = _jp()
-    m = re.search(r"\+?(\d{1,3})\s*%", t or "")
-    _money = re.search(r"\$\s?([\d,]+(?:\.\d+)?)\s+(?:with|on|in)\b", t or "")
-    if not m and not _money:
-        return None
-    if re.search(r"discount|promo\s*code|use\s+promo|%\s*off\b", t or "", re.I):
-        return None                      # D189: a discount % is not a claim
-    if jp.ACTION_VERB.search(t or ""):
-        return None                      # a command, not a status claim
-    fam = _family(norm, t)
-    ref = _ref_mark(fam, st)
-    claim = f"+{m.group(1)}%" if m else f"${_money.group(1)}"
-    return ("claim", f"fam {fam}: conviction claim {claim} — the playbook "
-                     f"reads strength", ref)
+    t = t or ""
+    m = re.search(r"\+?(\d{1,3})\s*%", t)
+    _money = re.search(r"\$\s?([\d,]+(?:\.\d+)?)\s+(?:with|on|in)\b", t)
+    if m or _money:
+        if re.search(r"discount|promo\s*code|use\s+promo|%\s*off\b", t, re.I):
+            return None                  # D189: a discount % is not a claim
+        # D211: the claim FORM ('100% on X') records beside a command; the
+        # SIZE form ('trim 80%') is the action.
+        if m and re.search(r"\b(?:trim|cut|size|reduce|add|take|book|close|cover)"
+                           r"\w*\b[^.\n]{0,12}\b" + re.escape(m.group(1))
+                           + r"\s*%", t, re.I):
+            return None                  # the size form ('trim 80%')
+        if m and not re.search(r"\b" + re.escape(m.group(1)) + r"\s*%\s*on\b",
+                               t, re.I) and jp.ACTION_VERB.search(t):
+            return None
+        fam = _family(norm, t)
+        ref = _ref_mark(fam, st)
+        claim = f"+{m.group(1)}%" if m else f"${_money.group(1)}"
+        return ("claim", f"fam {fam}: conviction claim {claim} — the "
+                         f"playbook reads strength", ref)
+    # D211: the qualitative class (the capture gap — no %, no $)
+    q = re.search(r"\b(?:made|making|in|nice|big|good)\s+(?:[\w]+\s+){0,2}?"
+                  r"(?:gains?|profits?)\b"
+                  r"|\b(?:bounce[d]?|drop(?:ped)?|rally(?:ing)?)\s+"
+                  r"(?:on|in|with)\b", t, re.I)
+    if q and not re.search(r"\b(would|could|might have)\b", t, re.I):
+        fam = _family(norm, t)
+        ref = _ref_mark(fam, st)
+        return ("claim", f"fam {fam}: the qualitative claim "
+                         f"'{q.group(0).strip()}' (D211)", ref)
+    return None
 
 
 def _pullback(t, norm, st):
