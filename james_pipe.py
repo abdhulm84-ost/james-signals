@@ -2996,8 +2996,15 @@ def compound_entry_plan(text):
 # Every genuine command form ('trim 80%', 'book gains', 'take gains', 'cut 80%',
 # 'close it', 'cover') contains one of these, so tightening never drops a real
 # instruction — it only stops us acting on an observation.
+# D196 (2026-12-01): 'covered YOUR FEE' is an idiom, not a cover command —
+# msg 4781's "Covered your monthly fee or more with 2 contracts" rode the
+# cover verb into the exit engine. The cover branch carries a negative
+# lookahead for the fee/cost idiom; a real "covered at 5.5" still fires.
 ACTION_VERB = re.compile(
-    r"\b(trim|cut|book(?:ed|ing)?|close(?:s|d|ing)?|cover(?:ed|ing)?|"
+    r"\b(trim|cut|book(?:ed|ing)?|close(?:s|d|ing)?|"
+    r"cover(?:ed|ing)?(?!\s+(?:your|my|our|his|her|their|the)\s+"
+    r"(?:monthly\s+|annual\s+|yearly\s+)?"
+    r"(?:fee|fees|cost|costs|subscription|membership|bill))|"
     r"tak(?:e|ing)|took|reduce(?:d|s)?|exit(?:s|ed|ing)?)\b", re.I)
 
 
