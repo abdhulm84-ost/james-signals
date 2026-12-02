@@ -2228,7 +2228,8 @@ def open_option_trade(card, msg_id, st, text=None):
          "stop": stop, "targets": targets,
          "confidence": card["confidence"], "horizon": card["horizon"],
          "rationale": card["rationale"], "opened": now(),
-         "status": "pending", "executor": "tradier", "k": 1.0,
+         "status": "pending", "executor": "tradier",
+         "venue": getattr(_TRADIER(), "venue", "tradier"), "k": 1.0,
          "order_id": None, "qty": qty, "opt_id": opt_id,
          "opt_underlying": underlying, "opt_expiry": expiry, "expiry": expiry,
          "exit_price": None, "exit_ts": None, "pnl": None, "fill_note": ""}
@@ -2532,7 +2533,7 @@ def book_tradier_close(t, fill_px, st):
 def check_tradier_close(t, st):
     """Reconcile a resting Tradier close: book on fill, revert on cancel/reject."""
     try:
-        st_close, fill = _tradier_close_status(t.get("close_order_id"))
+        st_close, fill = _close_status(t)
     except Exception as e:
         log(f"close status check failed {t.get('id')}: {type(e).__name__}")
         return
@@ -4456,6 +4457,40 @@ class _TestTradier:
         return None
 
 
+def _venue_exec(t):
+    """D214 (2026-12-02): the per-trade venue — the close/status/cancel
+    route to the venue that HOLDS the trade (the mixed-venue book after
+    the Alpaca failover: COIN = alpaca, the new trades = tradier)."""
+    if str((t or {}).get("venue") or "").lower() == "alpaca":
+        try:
+            import alpaca_exec
+            return alpaca_exec.AlpacaOptionsExecutor()
+        except Exception:
+            pass
+    return _TRADIER()
+
+
+def _close_status(t):
+    """D214: the venue-aware close-status (the fill-check must see the
+    right venue's order record — the Alpaca UUIDs never appear in
+    Tradier's history)."""
+    oid = (t or {}).get("close_order_id")
+    if not oid:
+        return None, None
+    if str((t or {}).get("venue") or "").lower() == "alpaca":
+        try:
+            import alpaca_exec
+            ex = alpaca_exec.AlpacaOptionsExecutor()
+            r = ex._call("GET", f"/orders/{oid}")
+            d = (r.get("data") or {})
+            _s = str(d.get("status") or "")
+            _f = d.get("filled_avg_price")
+            return _s, (float(_f) if _f not in (None, "") else None)
+        except Exception:
+            return None, None
+    return _tradier_close_status(oid)
+
+
 def _TRADIER():
     global _TRADIER_INST
     if _TRADIER_INST is None:
@@ -6248,6 +6283,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
                 "id": tid, "msg_id": msg_id, "instrument": under,
                 "direction": dirn, "entry": rec.credit, "qty": qty,
                 "expiry": expiry, "status": "open_tradier", "executor": "tradier",
+                "venue": getattr(_TRADIER(), "venue", "tradier"),
                 "order_id": ex.order_id, "k": 1.0,
                 "legs": _ml_legs,
                 "replica_of": norm.get("replica_of"),
@@ -6958,11 +6994,11 @@ def _cancel_entry(t, why, st):
     oid = t.get("order_id")
     if oid:
         try:
-            _TRADIER().cancel(oid)
+            _venue_exec(t).cancel(oid)
         except Exception as e:
             log(f"cancel {t.get('id')}: {type(e).__name__}: {e}")
         try:
-            st_after, fill_after = _tradier_close_status(oid)
+            st_after, fill_after = _close_status(t)
         except Exception:
             st_after, fill_after = None, None
         if st_after and "FILL" in str(st_after).upper() and fill_after:
@@ -7091,7 +7127,7 @@ def close_trade(t, exit_price, reason, st):
                 _b = round(float(_mk) * (1.30
                         if str(t.get("direction") or "").lower() != "long" else 0.70), 2)
                 _lim = _b if _b > 0 else None
-        ex = _TRADIER().close(t, limit_price=_lim, qty=_cq)
+        ex = _venue_exec(t).close(t, limit_price=_lim, qty=_cq)
         if not ex.ok:
             t["fill_note"] = f"close FAILED: {ex.reason}"
             ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
