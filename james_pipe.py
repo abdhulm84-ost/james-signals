@@ -5488,7 +5488,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # fully-resolved legs they override the brain's spread.
     tl, tflags, tcredit = text_struct(text)
     if (len(tl) >= 2 and any(l["right"] is None for l in tl)
-            and re.search(r"read\s+(?:this|it)\s+as", text or "", re.I)):
+            and ("read this as" in (text or "").lower() or "read it as" in (text or "").lower())):
         _fixed = inherit_rights_from_park(tl, text, _RCV.get(str(msg_id)))
         if _fixed:
             tl = _fixed

@@ -125,6 +125,20 @@ def _claim(t, norm, st):
     """His %/money claims = the playbook's conviction signal."""
     jp = _jp()
     t = t or ""
+    # D223 (2026-12-03): the intent layer is the claim AUTHORITY — the
+    # clause-level meaning read ('Take gains, 35% again' = the claim beside
+    # the exit; the comma cannot eat it). The grammar path below stays as
+    # the fallback — the union, never a loss.
+    try:
+        from intent_layer import claims_in
+        _ic = claims_in(t)
+    except Exception:
+        _ic = []
+    if _ic:
+        fam = _family(norm, t)
+        ref = _ref_mark(fam, st)
+        return ("claim", f"fam {fam}: the intent-layer claim "
+                         f"{'; '.join(_ic)} (D223 — the meaning read)", ref)
     m = re.search(r"\+?(\d{1,3})\s*%", t)
     _money = re.search(r"\$\s?([\d,]+(?:\.\d+)?)\s+(?:with|on|in|per\s+contract)\b", t)
     if m or _money:

@@ -88,6 +88,18 @@ def _claim_status(t, norm):
     """(c) a bare '% on X' with no command — a status, not an instruction."""
     jp = _jp()
     t = t or ""
+    # D223 (2026-12-03): the intent layer is the claim AUTHORITY — the
+    # clause-level meaning read; the grammar path below stays the fallback.
+    try:
+        from intent_layer import claims_in
+        _ic = claims_in(t)
+    except Exception:
+        _ic = []
+    if _ic:
+        return ("claim-status",
+                f"the intent-layer claim {'; '.join(_ic)} (D223) — a status; "
+                f"the score resolves against the tape",
+                f"claim {'; '.join(_ic)}")
     m = re.search(r"\b(\d{1,3})\s*%", t)
     if m:
         # D211 (2026-12-02): the claim FORM ('100% on X') records even
