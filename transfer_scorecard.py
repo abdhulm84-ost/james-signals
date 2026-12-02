@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""transfer_scorecard.py — the win-transfer KPI: HIS wins → OURS.
+
+The user's aim (2026-12-03): "we transfer his wins to ours — that shud be
+the aim... work hard on increasing his win rates to us." This is the
+scoreboard. Size-neutral, so the lots engine cannot flatter it:
+
+  capture%        of his tradeable class calls, how many we took
+  win-transfer%   of the wins available in that class, how many we booked
+                  green  =  captured-wins / (captured-wins + missed-wins)
+  class net       our booked P&L on the class (the tape column when present)
+
+The deliberate skips (lotto / futures / predictions) are excluded from the
+denominator by policy. Missed-wins come from the park counterfactual
+(park_outcomes.would_pnl) — the scored record of what a skipped call
+would have done. Target line: 65%+.
+
+Run: python transfer_scorecard.py [--days N | --all]
+"""
+import csv
+import json
+import pathlib
+import re
+import sys
+from datetime import datetime, timedelta
+
+ROOT = pathlib.Path(__file__).resolve().parent
+CLASS = re.compile(r"\bSell\b.+\bn\s*Buy\b.+\bcollect\b|\bBuy\b.+\bn\s*Sell\b.+\bcollect\b", re.I)
+SKIP = re.compile(r"\b(lotto|futures?|prediction|predict)\b", re.I)
+
+
+def main(days=7, show_all=False):
+    cut = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    trades = {}
+    try:
+        st = json.load(open(ROOT / "state.json", encoding="utf-8"))
+        for t in list((st.get("closed") or {}).values()) + list((st.get("open") or {}).values()):
+            if t.get("msg_id") is not None:
+                trades[str(t["msg_id"])] = t
+    except Exception:
+        pass
+
+    calls, traded, wins_captured, wins_missed, losses_captured = 0, 0, 0, 0, 0
+    net = 0.0
+    per = {}
+    for r in csv.reader(open(ROOT / "signals.csv", encoding="utf-8")):
+        if len(r) < 4 or not r[0] or r[0] < (cut if not show_all else ""):
+            continue
+        if r[1] not in ("ORDER", "PARKED", "CONFIDENCE", "EXIT", "NO_TRADE"):
+            continue
+        raw = r[-1] or ""
+        if not CLASS.search(raw) or SKIP.search(raw):
+            continue
+        mid = str(r[3] or "")
+        if not mid or mid.endswith("R"):
+            continue
+        rec = (r[0][:10], r[1], raw.split("\n")[0][:52], mid)
+        # one call = one message: the ORDER verdict wins the row choice
+        if mid not in per or r[1] == "ORDER":
+            per[mid] = rec
+    rows = sorted(per.values())
+    for (ts, verdict, txt, mid) in rows:
+        calls += 1
+        t = trades.get(mid)
+        if verdict == "ORDER" and t is not None and t.get("pnl") is not None:
+            traded += 1
+            p = float(t["pnl"])
+            net += p
+            if p > 0:
+                wins_captured += 1
+            else:
+                losses_captured += 1
+
+    for r in csv.DictReader(open(ROOT / "park_outcomes.csv", encoding="utf-8")):
+        ts = (r.get("ts") or "")[:10]
+        if not show_all and ts and ts < cut:
+            continue
+        body = (r.get("body") or "") + " " + (r.get("raw") or "")
+        if not CLASS.search(body) or SKIP.search(body):
+            continue
+        try:
+            v = float(r.get("would_pnl") or "")
+        except ValueError:
+            continue
+        if abs(v) > 3000:            # the typo-width class — not a real call
+            continue
+        if v > 0:
+            wins_missed += 1
+
+    denom = wins_captured + wins_missed
+    transfer = 100.0 * wins_captured / denom if denom else 0.0
+    capture = 100.0 * traded / calls if calls else 0.0
+    print(f"TRANSFER SCORECARD — last {days} days" + ("" if not show_all else " (ALL)"))
+    print(f"  his tradeable class calls : {calls}")
+    print(f"  captured (traded)         : {traded}   ({capture:.0f}%)")
+    print(f"  wins captured / missed    : {wins_captured} / {wins_missed}")
+    print(f"  WIN-TRANSFER              : {transfer:.0f}%   (target 65%)")
+    print(f"  class net (booked)        : {net:+.0f}")
+    if rows:
+        print("  recent calls:")
+        for x in rows[-10:]:
+            print(f"    {x[0]}  {x[1]:>6}  {x[2]:<9} {x[3]}")
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    show_all = "--all" in args
+    days = 7
+    for i, a in enumerate(args):
+        if a == "--days" and i + 1 < len(args):
+            days = int(args[i + 1])
+    main(days=days, show_all=show_all)
