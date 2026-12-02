@@ -858,6 +858,7 @@ def open_trade_bb(card, msg_id, st):
                 "reason": t["fill_note"] or "ok"})
     push(trade_card_text(t), st)
     save_state(st)
+    return trade_id                      # D213: the flip links to its trade
 
 
 def open_trade_tradier_stock(card, msg_id, st, why_bb):
@@ -7711,6 +7712,32 @@ def manage_armed(st):
         return
     sess = us_session_for_today().isoformat()
     for aid, pl in list(armed.items()):
+        # D213 (2026-12-02): the FLIP — his regime maps are two-sided
+        # ("bearish below 27150 / bullish above 27330"). A fired plan is
+        # dormant while its trade lives; a STOP close flips it (the
+        # opposite line re-arms), a winning close pops it (the plan won).
+        if pl.get("fired"):
+            _ft = (st.get("open") or {}).get(pl["fired"]) \
+                or (st.get("closed") or {}).get(pl["fired"])
+            _st = str(_ft.get("status") or "") if _ft else ""
+            if _ft and (_st.startswith(("open", "pending"))
+                        or _st == "close_pending"):
+                continue                   # dormant: the trade is live
+            _won = _ft is not None and float(_ft.get("pnl") or 0) > 0
+            if _won:
+                armed.pop(aid, None)       # the plan won — done
+                continue
+            _side = pl.pop("fired_side", None)
+            pl.pop("fired", None)
+            if _side:
+                ledger_row({"event": "BRACKET_FLIP", "msg_id": pl.get("msg_id"),
+                            "instrument": pl.get("instrument"),
+                            "reason": f"the {_side} leg stopped — the "
+                                      f"opposite line re-arms (D213)"})
+                push(f"🔁 BRACKET FLIPPED (msg {pl.get('msg_id')}) — the "
+                     f"{_side} leg stopped; the opposite line re-arms.", st)
+            if not (pl.get("up") or pl.get("down")):
+                armed.pop(aid, None)       # both sides spent
         if pl.get("session") != sess or open_hours_between(pl.get("opened")) > 6:
             armed.pop(aid, None)
             ledger_row({"event": "BRACKET_EXPIRED", "msg_id": pl.get("msg_id"),
@@ -7771,11 +7798,20 @@ def manage_armed(st):
                 "confidence": 55, "horizon": "intraday",
                 "rationale": f"armed bracket from msg {pl.get('msg_id')}",
                 "spread": None, "option": None, "action": "entry"}
-        armed.pop(aid, None)                       # one shot per plan
+        # D213: the plan stays armed for the FLIP — the fired side's line
+        # is spent, the opposite line waits for its cross (the one-shot
+        # pop was the old design; his regime maps are two-sided).
+        pl["fired_side"] = side
+        if side == "short":
+            pl["down"] = None
+        else:
+            pl["up"] = None
         try:
-            open_trade_bb(card, str(pl.get("msg_id")), st)
+            _tid = open_trade_bb(card, str(pl.get("msg_id")), st)
+            pl["fired"] = _tid
         except Exception as e:
             log(f"bracket {aid} fire failed: {type(e).__name__}: {e}")
+            armed.pop(aid, None)               # no trade to flip from
         save_state(st)
 
 
