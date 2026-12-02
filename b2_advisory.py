@@ -96,12 +96,16 @@ def _claim_status(t, norm):
         # the SIZE form ('trim 80%') = the action verb sits RIGHT BEFORE
         # the %; the claim form ('100% on X') is bare before it.
         if re.search(r"\b(?:trim|cut|size|reduce|add|take|book|close|cover)"
-                     r"\w*\b[^.\n]{0,12}\b" + re.escape(m.group(1))
+                     r"\w*\b[^.,\n]{0,12}\b" + re.escape(m.group(1))
                      + r"\s*%", t, re.I):
             return None                  # the size form beside a command
         if not re.search(r"\b" + re.escape(m.group(1)) + r"\s*%\s*on\b", t, re.I) \
-                and jp.ACTION_VERB.search(t):
-            return None                  # a command, not a claim
+                and jp.ACTION_VERB.search(t) \
+                and not re.search(r"\b" + re.escape(m.group(1)) + r"\s*%\s*"
+                                  r"(?:again|down|up|now|so\s*far|as\s*of)\b",
+                                  t, re.I):
+            return None                  # a command, not a claim — unless the
+                                         # % is the standalone status (D220)
         # D189 (2026-11-30): a DISCOUNT % is not a trade claim (the promo).
         if re.search(r"discount|promo\s*code|use\s+promo|%\s*off\b", t, re.I):
             return None

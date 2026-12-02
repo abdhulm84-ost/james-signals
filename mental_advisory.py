@@ -126,19 +126,25 @@ def _claim(t, norm, st):
     jp = _jp()
     t = t or ""
     m = re.search(r"\+?(\d{1,3})\s*%", t)
-    _money = re.search(r"\$\s?([\d,]+(?:\.\d+)?)\s+(?:with|on|in)\b", t)
+    _money = re.search(r"\$\s?([\d,]+(?:\.\d+)?)\s+(?:with|on|in|per\s+contract)\b", t)
     if m or _money:
         if re.search(r"discount|promo\s*code|use\s+promo|%\s*off\b", t, re.I):
             return None                  # D189: a discount % is not a claim
         # D211: the claim FORM ('100% on X') records beside a command; the
-        # SIZE form ('trim 80%') is the action.
+        # SIZE form ('trim 80%') is the action. D220 (2026-12-03): the
+        # size-form guard must not cross a clause boundary — 'Take gains,
+        # 35% again' is a claim, not a size.
         if m and re.search(r"\b(?:trim|cut|size|reduce|add|take|book|close|cover)"
-                           r"\w*\b[^.\n]{0,12}\b" + re.escape(m.group(1))
+                           r"\w*\b[^.,\n]{0,12}\b" + re.escape(m.group(1))
                            + r"\s*%", t, re.I):
             return None                  # the size form ('trim 80%')
         if m and not re.search(r"\b" + re.escape(m.group(1)) + r"\s*%\s*on\b",
-                               t, re.I) and jp.ACTION_VERB.search(t):
-            return None
+                               t, re.I) and jp.ACTION_VERB.search(t) \
+                and not re.search(r"\b" + re.escape(m.group(1)) + r"\s*%\s*"
+                                  r"(?:again|down|up|now|so\s*far|as\s*of)\b",
+                                  t, re.I):
+            return None                  # a command — unless the % is the
+                                         # standalone status tail (D220)
         fam = _family(norm, t)
         ref = _ref_mark(fam, st)
         claim = f"+{m.group(1)}%" if m else f"${_money.group(1)}"
