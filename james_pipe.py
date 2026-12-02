@@ -5222,6 +5222,37 @@ def _add_language(text):
     return bool(ADD_LANG.search(text or ""))
 
 
+def _resend_add_hit(text, pos, msg_id):
+    """D219 (2026-12-03, user "yep add-on"): a FRESH re-call of a structure
+    we already hold is his scale-in and becomes the ADD (the merge path).
+    The 2026-12-02 shadow ledger scored these plain re-calls "MISSED TRADE
+    (ack cost us)" (+$550..620 each, msg 4560/4602/4704/4712). Guards:
+      FRESH   only natural message ids — the place.txt re-jobs end R/A and
+              can never re-trigger (no add loops, no job double-fires);
+      EXPIRY  the text's stated date must agree with the booked one — the
+              wrong-contract add is its own wrong trade (the D151 family);
+      CAP     max_adds_per_structure (default 3) bounds the scale-in.
+    The D56 re-deliveries (the re-stamped duplicates) park at ingest and
+    never reach the dedupe, so they cannot fire this."""
+    if not CFG.get("resend_add", True):
+        return False
+    if str(msg_id).endswith(("R", "A")):
+        return False
+    try:
+        if _DATE_STATED.search(text or ""):
+            _xtx = _signal_expiry(None, text, asof=None)
+            if _xtx and pos.get("expiry") and \
+                    str(_xtx)[:10] != str(pos.get("expiry"))[:10]:
+                return False
+    except Exception:
+        pass
+    try:
+        _cap = int(CFG.get("max_adds_per_structure") or 3)
+    except (TypeError, ValueError):
+        _cap = 3
+    return len(pos.get("adds") or []) < max(0, _cap)
+
+
 def spread_is_credit(legs):
     """True when the SOLD leg is the more valuable one — a credit vertical.
     D82-R/SSOT: this is the ONE credit-vs-debit test (synth_spread_stop and
@@ -5640,6 +5671,14 @@ def open_multileg_tradier(norm, text, msg_id, st):
                     and _legs_sig(pos.get("replica_of")) != sig):
                 continue
             if _add_language(text):
+                add_target = tid
+                break
+            # D219 (2026-12-03, user "yep add-on"): a fresh re-call of a
+            # structure we hold is HIS scale-in — the ADD, not a re-send
+            # artifact (the D56 re-deliveries park at ingest and never reach
+            # here). The shadow ledger scored the plain re-calls "MISSED
+            # TRADE (ack cost us)" (+$550..620 each).
+            if _resend_add_hit(text, pos, msg_id):
                 add_target = tid
                 break
             pos.setdefault("re_sends", []).append(

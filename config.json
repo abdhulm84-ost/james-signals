@@ -76,5 +76,7 @@
   "naked_replica_wing_idx": 8.0,
   "bb_chase_pct": 0.4,
   "bb_stop_buffer_pct": 0.3,
-  "lots_per_trade": 3
+  "lots_per_trade": 3,
+  "resend_add": true,
+  "max_adds_per_structure": 3
 }
