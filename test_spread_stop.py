@@ -26,8 +26,10 @@ jp.save_state = lambda st: None
 jp.push = lambda t, s: None
 jp.ledger_row = lambda r: None
 # D54: spread_mark floors at the intrinsic debit — stub the price seam too
-# (tests never hit live feeds) deep OTM so the floor stays 0 for these checks
-jp._under_quote = lambda u: 200.0
+# (tests never hit live feeds). The spot sits at 137 so the 5.00 mid is
+# EXPLICABLE there (D216: a fire needs an explicable mark); the D216 case
+# below re-stubs the deep-OTM spot where the same mid is a gappy mid.
+jp._under_quote = lambda u: 137.0
 
 
 def _close(t, px, why, st):
@@ -63,6 +65,15 @@ jp.manage_once(book(4.8))
 check("debit 5.0 >= stop 4.8 closes on the stop", bool(CLOSED), str(CLOSED))
 check("close reason is the stop", CLOSED and CLOSED[0][2].startswith("stop hit"),
       str(CLOSED))
+
+# D216: the same 5.00 mid at a spot where no tradeable price can explain it
+# (60 pts OTM, 2 DTE) must NOT fire — the gappy-mid class
+jp._under_quote = lambda u: 200.0
+CLOSED.clear()
+jp.manage_once(book(4.8))
+check("D216: the 5.00 mid at spot 200 is held (not explicable)",
+      not CLOSED, str(CLOSED))
+jp._under_quote = lambda u: 137.0
 
 CLOSED.clear()
 jp.manage_once(book(6.0))

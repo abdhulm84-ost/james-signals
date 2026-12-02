@@ -616,6 +616,65 @@ def _anchor_spot(under, legs):
     return S
 
 
+def mark_fire_ok(t, mk, quote_fn):
+    """D216 (2026-12-03): a stop/target fire needs an EXPLICABLE mark.
+    2026-12-02 fired three exits on chain mids the D129 referee only
+    questioned AFTER the fill (TL4857 15.10 vs fill 9.85 · MU 27.77 vs
+    11.70 · MSFT 2.32 vs 1.69). The marks are real-time quotes, but thin
+    and 0DTE chains quote GAPPY mids — a mid above what the package can
+    legally reach at the REAL spot is not a fire level (TL4857's 15.10 sat
+    above the spot-implied bound 11.00). Two gates before any fire:
+      BOUND   verticals: the mark must sit <= anchor_close_cap at the real
+              spot — the same D140 anchor that already caps closes;
+      CONFIRM the fire must reproduce on a FRESH (cache-busted) re-quote
+              within 15% — a one-tick glitch does not reproduce.
+    A held fire skips this cycle only; the next manage pass re-decides on
+    fresh marks. The D129 mark-vs-fill check stays the post-fill referee."""
+    try:
+        mk = float(mk)
+    except (TypeError, ValueError):
+        return False, "no mark"
+    legs = t.get("legs") or []
+    if len(legs) >= 2:
+        try:
+            _S = _anchor_spot(t.get("instrument"), legs)
+            # the TV allowance grows with the DTE (the D140 0.25-of-width
+            # default is a 0DTE calibration — a 30-DTE mid can legitimately
+            # sit far higher); linear in days = a loose upper bound, so the
+            # gate only holds marks no tradeable price can explain
+            _dte = 0
+            try:
+                _dte = max(0, (_date.fromisoformat(
+                    str(t.get("expiry") or "")[:10])
+                    - us_session_for_today()).days)
+            except Exception:
+                _dte = 0
+            _cap = anchor_close_cap(legs, _S, tv_pct=0.25 * max(1.0, _dte)) \
+                if _S else None
+        except Exception:
+            _cap = None
+        if _cap is not None and mk > float(_cap):
+            return False, (f"D216 held {t.get('id')}: mark {mk:.2f} above the "
+                           f"spot-implied bound {_cap:.2f} (gappy mid) — "
+                           f"not a fire level")
+    try:
+        _Q_CACHE.clear()           # the confirm must be FRESH, never cached
+    except Exception:
+        pass
+    try:
+        mk2 = quote_fn()
+    except Exception:
+        mk2 = None
+    try:
+        mk2 = float(mk2) if mk2 is not None else None
+    except (TypeError, ValueError):
+        mk2 = None
+    if mk2 is None or abs(mk2 - mk) / max(abs(mk), 1e-9) > 0.15:
+        return False, (f"D216 held {t.get('id')}: mark {mk:.2f} does not "
+                       f"confirm on re-quote {mk2}")
+    return True, "ok"
+
+
 def tiger_stock_quote(ticker):
     """Live-ish quote for a US equity on Tiger (delayed feed, no real-time perm)."""
     _, _, qc = tiger()
@@ -4460,8 +4519,18 @@ class _TestTradier:
 def _venue_exec(t):
     """D214 (2026-12-02): the per-trade venue — the close/status/cancel
     route to the venue that HOLDS the trade (the mixed-venue book after
-    the Alpaca failover: COIN = alpaca, the new trades = tradier)."""
-    if str((t or {}).get("venue") or "").lower() == "alpaca":
+    the Alpaca failover: COIN = alpaca, the new trades = tradier).
+    D215 (2026-12-03): the tag can be LOST by a record rewrite (COIN's
+    stop fired and the close bounced on Tradier while the position held
+    on Alpaca) — the order-id SHAPE is the durable detector: an Alpaca
+    id is a UUID, a Tradier id is numeric."""
+    t = t or {}
+    if not t.get("venue"):
+        _ids = " ".join(str(t.get(k) or "") for k in
+                        ("order_id", "close_order_id"))
+        if re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-", _ids, re.I):
+            t["venue"] = "alpaca"        # the shape says it — repair the tag
+    if str(t.get("venue") or "").lower() == "alpaca":
         try:
             import alpaca_exec
             return alpaca_exec.AlpacaOptionsExecutor()
@@ -8311,12 +8380,20 @@ def manage_once(st):
                     f"strike is OTM vs the real spot (0DTE, thesis intact)")
             if mk is not None and t.get("stop") is not None \
                     and mk >= t["stop"] and not _anchor_hold:
+                _ok, _why = mark_fire_ok(t, mk, lambda: spread_mark(t))
+                if not _ok:
+                    log(_why)
+                    continue
                 close_trade(t, t["stop"],
                             f"stop hit ({mk:.2f} >= {t['stop']:.2f})", st)
                 continue
             if t.get("targets"):
                 _tg = float(t["targets"][0])
                 if mk is not None and mk <= _tg:
+                    _ok, _why = mark_fire_ok(t, mk, lambda: spread_mark(t))
+                    if not _ok:
+                        log(_why)
+                        continue
                     close_trade(t, _tg,
                                 f"target hit ({mk:.2f} <= {_tg:.2f})", st)
                     continue
@@ -8447,20 +8524,23 @@ def manage_once(st):
                      "stop/target skipped this cycle (D176).", st)
                 continue
             t["_exit_mark"] = mark      # D129: decision mark for fill check
+            _f_lv = _f_rsn = None
             if t.get("direction") == "long":
                 if t["stop"] and mark <= t["stop"] and not t.get("hold_until_expiry"):
-                    close_trade(t, t["stop"],
-                                f"stop hit ({mark:.2f} <= {t['stop']:.2f})", st)
+                    _f_lv, _f_rsn = t["stop"], f"stop hit ({mark:.2f} <= {t['stop']:.2f})"
                 elif t["targets"] and mark >= t["targets"][0] and not t.get("hold_until_expiry"):
-                    close_trade(t, t["targets"][0],
-                                f"target hit ({mark:.2f} >= {t['targets'][0]:.2f})", st)
+                    _f_lv, _f_rsn = t["targets"][0], f"target hit ({mark:.2f} >= {t['targets'][0]:.2f})"
             else:                        # short premium: stop UP, target DOWN
                 if t["stop"] and mark >= t["stop"] and not t.get("hold_until_expiry"):
-                    close_trade(t, t["stop"],
-                                f"stop hit ({mark:.2f} >= {t['stop']:.2f})", st)
+                    _f_lv, _f_rsn = t["stop"], f"stop hit ({mark:.2f} >= {t['stop']:.2f})"
                 elif t["targets"] and mark <= t["targets"][0] and not t.get("hold_until_expiry"):
-                    close_trade(t, t["targets"][0],
-                                f"target hit ({mark:.2f} <= {t['targets'][0]:.2f})", st)
+                    _f_lv, _f_rsn = t["targets"][0], f"target hit ({mark:.2f} <= {t['targets'][0]:.2f})"
+            if _f_rsn is not None:
+                _ok, _why = mark_fire_ok(t, mark, lambda: opt_mark(t))
+                if not _ok:
+                    log(_why)
+                else:
+                    close_trade(t, _f_lv, _f_rsn, st)
             continue
         if t["status"] == "pending" and t.get("executor") == "tradier_stock":
             st_o, fill = _tradier_close_status(t.get("order_id"))
@@ -8534,12 +8614,17 @@ def manage_once(st):
                      "stop/target skipped this cycle (D176).", st)
                 continue
             t["_exit_mark"] = mark      # D129: decision mark for fill check
+            _f_lv = _f_rsn = None
             if t["stop"] and mark <= t["stop"]:
-                close_option(t, t["stop"], t["qty"] or 1,
-                             f"stop hit ({mark:.2f} <= {t['stop']:.2f})", st)
+                _f_lv, _f_rsn = t["stop"], f"stop hit ({mark:.2f} <= {t['stop']:.2f})"
             elif t["targets"] and mark >= t["targets"][0]:
-                close_option(t, t["targets"][0], t["qty"] or 1,
-                             f"target hit ({mark:.2f} >= {t['targets'][0]:.2f})", st)
+                _f_lv, _f_rsn = t["targets"][0], f"target hit ({mark:.2f} >= {t['targets'][0]:.2f})"
+            if _f_rsn is not None:
+                _ok, _why = mark_fire_ok(t, mark, lambda: opt_mark(t))
+                if not _ok:
+                    log(_why)
+                else:
+                    close_option(t, _f_lv, t["qty"] or 1, _f_rsn, st)
             continue
         if t["status"] not in ("open_tiger", "open_sim", "open_dry", "open_bb",
                                "open_tradier_stock"):

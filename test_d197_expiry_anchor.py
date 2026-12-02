@@ -96,8 +96,14 @@ check("D197: a non-0DTE keeps its stops (no anchor)",
 check("D197: an implausible spot print -> the stop runs (fail-safe)",
       run(spot=99999.0) == ["T1"], str(CLOSES))
 jp._mins_to_bell = lambda: 10           # the bell window
-check("D197: inside the bell window the stops run again",
-      run(spot=7312.0) == ["T1"], str(CLOSES))
+# D216 (2026-12-03) layers on top: the 7.00 spike on a 10-wide 0DTE is the
+# very 11-30 incident class this file was written from — even in the bell
+# window a mark above the spot-implied bound (2.50 at spot 7,312) must not
+# fire. The window keeps its stops, but only on an EXPLICABLE mark.
+check("D197+D216: the bell window holds the 7.00 gappy spike (the 11-30 class)",
+      run(spot=7312.0) == [], str(CLOSES))
+check("D197+D216: the bell window still fires on an explicable mark",
+      run(spot=7346.0) == ["T1"], str(CLOSES))
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)
