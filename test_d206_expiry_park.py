@@ -32,6 +32,9 @@ def check(name, cond, why=""):
 # ---- 1. D206: the no-date entry parks (both doors) ------------------------
 PLACED, LEDGER, PUSHES = [], [], []
 jp.save_state = lambda st: None
+# D40 clock-pin: the D221 context-expiry must not leak in —
+# this file proves the PARK path, so the session reads shut.
+jp.market_open_now = lambda: False
 jp.push = lambda t, s: PUSHES.append(t)
 jp.ledger_row = lambda r: LEDGER.append(r)
 jp._load_book = lambda: jp.Book()

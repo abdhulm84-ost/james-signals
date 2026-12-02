@@ -640,7 +640,7 @@ def _spot_bound(t):
         return None
 
 
-def mark_fire_ok(t, mk, quote_fn):
+def mark_fire_ok(t, mk, quote_fn, level=None, side=None):
     """D216 (2026-12-03): a stop/target fire needs an EXPLICABLE mark.
     2026-12-02 fired three exits on chain mids the D129 referee only
     questioned AFTER the fill (TL4857 15.10 vs fill 9.85 · MU 27.77 vs
@@ -679,6 +679,27 @@ def mark_fire_ok(t, mk, quote_fn):
     if mk2 is None or abs(mk2 - mk) / max(abs(mk), 1e-9) > 0.15:
         return False, (f"D216 held {t.get('id')}: mark {mk:.2f} does not "
                        f"confirm on re-quote {mk2}")
+    # D222 (2026-12-03): the crossing must PERSIST — a one-cycle gappy mid
+    # (the MSFT 2.32 vs the real 1.69 at the 2026-12-02 fire) is new-crossing
+    # noise and must not decide. The fire waits for the second consecutive
+    # crossed cycle; the first cycle after entry has no previous mark and
+    # the confirm alone governs there.
+    if level is not None and side:
+        try:
+            prev = t.get("_prev_mark")
+            prev = float(prev) if prev is not None else None
+        except (TypeError, ValueError):
+            prev = None
+        if prev is not None:
+            try:
+                crossed_now = (mk >= float(level)) if side == "ge"                     else (mk <= float(level))
+                crossed_prev = (prev >= float(level)) if side == "ge"                     else (prev <= float(level))
+            except (TypeError, ValueError):
+                crossed_now = crossed_prev = True
+            if crossed_now and not crossed_prev:
+                return False, (f"D222 held {t.get('id')}: the crossing is NEW "
+                               f"(prev {prev:.2f} vs level {level:.2f}) — a "
+                               f"one-cycle mid must not fire")
     return True, "ok"
 
 
@@ -2213,6 +2234,15 @@ def open_option_trade(card, msg_id, st, text=None):
         expiry = f"{str(expiry)[:4]}-{str(expiry)[4:6]}-{str(expiry)[6:]}"
     # D206 (2026-12-02): the same no-date park at the single-leg door — a
     # guessed contract is a wrong-trade risk (the TL4567 class).
+    if not o.get("expiry") and not _DATE_STATED.search(
+            text if text is not None else (card.get("_raw_text") or ""))             and _dte_context_ok(text or card.get("_raw_text") or "", msg_id):
+        # D221: the in-session context resolves the date (see the multileg door)
+        expiry = us_session_for_today().isoformat()[:10]
+        o["expiry"] = expiry
+        ledger_row({**(card or {}), "event": "EXPIRY_CONTEXT", "msg_id": msg_id,
+                    "reason": f"no date stated — today's 0DTE ({expiry}) by "
+                              f"the in-session context (D221)",
+                    "raw": (text or card.get("rationale") or "")[:80]})
     if not o.get("expiry") and not _DATE_STATED.search(
             text if text is not None else (card.get("_raw_text") or "")):
         ledger_row({**(card or {}), "event": "EXPIRY_GUESS", "msg_id": msg_id,
@@ -5222,6 +5252,23 @@ def _add_language(text):
     return bool(ADD_LANG.search(text or ""))
 
 
+def _dte_context_ok(text, msg_id):
+    """D221 (2026-12-03, user 'build them'): an unstated-date call is
+    TODAY's 0DTE when the context proves it — the message lands inside the
+    live session and no 'tomorrow/next' wording rides along. The wrong-
+    contract tail (the TL4567 multi-day guess) is bounded: a same-day 0DTE
+    expires tonight. The spot band, the credit floors and the 3-lot cap run
+    in the normal gates behind this; the D179 text-twin correction keeps
+    applying (the guessed flag stays on the trade)."""
+    if not CFG.get("dte_by_context", True):
+        return False
+    if re.search('(tomorrow|next\\s+(?:week|month|fri|mon|tue|wed|thu))|for\\s+\\d{1,2}/\\d{1,2}', text or "", re.I):
+        return False
+    try:
+        return bool(market_open_now())
+    except Exception:
+        return False
+
 def _resend_add_hit(text, pos, msg_id):
     """D219 (2026-12-03, user "yep add-on"): a FRESH re-call of a structure
     we already hold is his scale-in and becomes the ADD (the merge path).
@@ -5831,6 +5878,20 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # way while his text twin said "for 11/24" and his exit said "today's n
     # tomorrow" (the scope decision then kept a wrong-contract position).
     # A guessed expiry must be LOUD and recorded on the trade.
+    if expiry and not norm.get("expiry") and not _DATE_STATED.search(text or "")             and _dte_context_ok(text, msg_id):
+        # D221: the in-session context resolves the date — his bare
+        # 'collect $390-395' class (msg 4863: he filled 15 @ 3.95 and won
+        # the full credit at the 7,404.2 settle) is today's 0DTE.
+        expiry = us_session_for_today().isoformat()[:10]
+        norm["expiry"] = expiry
+        norm["expiry_guessed"] = True
+        push("🗓️ DATE BY CONTEXT (msg %s) — no date stated; the live session "
+             "makes it today's 0DTE (%s). The band/credit/3-lot gates govern "
+             "(D221)." % (msg_id, expiry), st)
+        ledger_row({**norm, "event": "EXPIRY_CONTEXT", "msg_id": msg_id,
+                    "reason": f"no date stated — today's 0DTE ({expiry}) by "
+                              f"the in-session context (D221)",
+                    "raw": (text or "")[:80]})
     if expiry and not norm.get("expiry") and not _DATE_STATED.search(text or ""):
         norm["expiry_guessed"] = True
         # D206 (2026-12-02): a GUESSED expiry must not TRADE. TL4567 rode a
@@ -8470,6 +8531,7 @@ def manage_once(st):
                 log(f"stop band: {t['id']} mark {mk} impossible — skipped")
                 mk = None
             if mk is not None:
+                t["_prev_mark"] = t.get("_exit_mark")
                 t["_exit_mark"] = mk      # D129: decision mark for fill check
             # D194 (2026-12-01): guard the STOP too — a targets-only trade
             # (stop None: the 4-leg fly TL4802 skipped the synth stop) made
@@ -8497,7 +8559,8 @@ def manage_once(st):
             if t.get("targets"):
                 _tg = float(t["targets"][0])
                 if mk is not None and mk <= _tg:
-                    _ok, _why = mark_fire_ok(t, mk, lambda: spread_mark(t))
+                    _ok, _why = mark_fire_ok(t, mk, lambda: spread_mark(t),
+                                            _tg, "le")
                     if not _ok:
                         log(_why)
                         continue
@@ -8630,20 +8693,22 @@ def manage_once(st):
                 push(f"🛑 BAD MARK — {t['id']}: option mark impossible; "
                      "stop/target skipped this cycle (D176).", st)
                 continue
+            t["_prev_mark"] = t.get("_exit_mark")
             t["_exit_mark"] = mark      # D129: decision mark for fill check
-            _f_lv = _f_rsn = None
+            _f_lv = _f_rsn = _f_side = None
             if t.get("direction") == "long":
                 if t["stop"] and mark <= t["stop"] and not t.get("hold_until_expiry"):
-                    _f_lv, _f_rsn = t["stop"], f"stop hit ({mark:.2f} <= {t['stop']:.2f})"
+                    _f_lv, _f_rsn, _f_side = t["stop"], f"stop hit ({mark:.2f} <= {t['stop']:.2f})", "le"
                 elif t["targets"] and mark >= t["targets"][0] and not t.get("hold_until_expiry"):
-                    _f_lv, _f_rsn = t["targets"][0], f"target hit ({mark:.2f} >= {t['targets'][0]:.2f})"
+                    _f_lv, _f_rsn, _f_side = t["targets"][0], f"target hit ({mark:.2f} >= {t['targets'][0]:.2f})", "ge"
             else:                        # short premium: stop UP, target DOWN
                 if t["stop"] and mark >= t["stop"] and not t.get("hold_until_expiry"):
-                    _f_lv, _f_rsn = t["stop"], f"stop hit ({mark:.2f} >= {t['stop']:.2f})"
+                    _f_lv, _f_rsn, _f_side = t["stop"], f"stop hit ({mark:.2f} >= {t['stop']:.2f})", "ge"
                 elif t["targets"] and mark <= t["targets"][0] and not t.get("hold_until_expiry"):
-                    _f_lv, _f_rsn = t["targets"][0], f"target hit ({mark:.2f} <= {t['targets'][0]:.2f})"
+                    _f_lv, _f_rsn, _f_side = t["targets"][0], f"target hit ({mark:.2f} <= {t['targets'][0]:.2f})", "le"
             if _f_rsn is not None:
-                _ok, _why = mark_fire_ok(t, mark, lambda: opt_mark(t))
+                _ok, _why = mark_fire_ok(t, mark, lambda: opt_mark(t),
+                                        _f_lv, _f_side)
                 if not _ok:
                     log(_why)
                 else:
@@ -8720,14 +8785,16 @@ def manage_once(st):
                 push(f"🛑 BAD MARK — {t['id']}: option mark impossible; "
                      "stop/target skipped this cycle (D176).", st)
                 continue
+            t["_prev_mark"] = t.get("_exit_mark")
             t["_exit_mark"] = mark      # D129: decision mark for fill check
-            _f_lv = _f_rsn = None
+            _f_lv = _f_rsn = _f_side = None
             if t["stop"] and mark <= t["stop"]:
-                _f_lv, _f_rsn = t["stop"], f"stop hit ({mark:.2f} <= {t['stop']:.2f})"
+                _f_lv, _f_rsn, _f_side = t["stop"], f"stop hit ({mark:.2f} <= {t['stop']:.2f})", "le"
             elif t["targets"] and mark >= t["targets"][0]:
-                _f_lv, _f_rsn = t["targets"][0], f"target hit ({mark:.2f} >= {t['targets'][0]:.2f})"
+                _f_lv, _f_rsn, _f_side = t["targets"][0], f"target hit ({mark:.2f} >= {t['targets'][0]:.2f})", "ge"
             if _f_rsn is not None:
-                _ok, _why = mark_fire_ok(t, mark, lambda: opt_mark(t))
+                _ok, _why = mark_fire_ok(t, mark, lambda: opt_mark(t),
+                                        _f_lv, _f_side)
                 if not _ok:
                     log(_why)
                 else:
