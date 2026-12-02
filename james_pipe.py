@@ -5010,6 +5010,22 @@ def text_struct(text):
     return legs, flags, cr
 
 
+def sized_qty(raw=None, ceiling=None):
+    """D218 (2026-12-03): the sizing engine. The user lifted the qty-1
+    ceiling ('lot: 3'): the standard size is lots_per_trade (3) on every
+    taken trade — flat, because the 2026-12-03 calibration showed the
+    quality/tier split does not predict outcomes (47% vs 52% win), so no
+    tier multiplier earns its place. A stated size ('2C', 'TO OPEN 5')
+    still wins within the ceiling; a lotto stays 1 at its call site.
+    resolve_qty's own doctrine is unchanged: ambiguity there is still 1 —
+    the DEFAULT is supplied by the caller, here."""
+    try:
+        lots = int(CFG.get("lots_per_trade") or 3)
+    except (TypeError, ValueError):
+        lots = 3
+    return resolve_qty(raw, lots, ceiling=ceiling)
+
+
 def resolve_qty(*vals, ceiling=None):
     """Safest-qty rule: quantity is the ONLY lever that scales a right trade
     into a big loss, and James's text never carries it (credits are stated per
@@ -5730,7 +5746,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
                                    for l in legs_raw):
                 sh_exp = _signal_expiry(norm.get("expiry"), text,
                                        asof=_asof_for_msg(msg_id, st))
-                sh_qty = resolve_qty(norm.get("qty"))
+                sh_qty = sized_qty(norm.get("qty"))
                 st.setdefault("shadow", {})[sh_id] = {
                     "id": sh_id, "msg_id": msg_id, "instrument": under,
                     "legs": [(l.get("strike"), str(l.get("right")).lower(),
@@ -6014,7 +6030,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
         _requested = int(float(norm.get("qty"))) if norm.get("qty") else None
     except (TypeError, ValueError):
         _requested = None
-    qty = resolve_qty(norm.get("qty"))
+    qty = sized_qty(norm.get("qty"))
     _iq = norm.get("img_qty")
     _cmp = _requested if _requested is not None else qty
     if _iq and _cmp and int(_iq) != int(_cmp):
