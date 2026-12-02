@@ -616,6 +616,30 @@ def _anchor_spot(under, legs):
     return S
 
 
+def _spot_bound(t):
+    """D216/D217: the real-spot bound on a vertical's mark — anchor_close_cap
+    at the D133-band-checked spot, the TV allowance scaled by the DTE (the
+    0.25-of-width default is the 0DTE calibration; a 30-DTE mid can
+    legitimately sit far higher). None when the shape/spot cannot prove it —
+    a bound never blocks on data it cannot verify."""
+    legs = t.get("legs") or []
+    if len(legs) < 2:
+        return None
+    try:
+        _S = _anchor_spot(t.get("instrument"), legs)
+        _dte = 0
+        try:
+            _dte = max(0, (_date.fromisoformat(
+                str(t.get("expiry") or "")[:10])
+                - us_session_for_today()).days)
+        except Exception:
+            _dte = 0
+        return anchor_close_cap(legs, _S, tv_pct=0.25 * max(1.0, _dte)) \
+            if _S else None
+    except Exception:
+        return None
+
+
 def mark_fire_ok(t, mk, quote_fn):
     """D216 (2026-12-03): a stop/target fire needs an EXPLICABLE mark.
     2026-12-02 fired three exits on chain mids the D129 referee only
@@ -634,25 +658,8 @@ def mark_fire_ok(t, mk, quote_fn):
         mk = float(mk)
     except (TypeError, ValueError):
         return False, "no mark"
-    legs = t.get("legs") or []
-    if len(legs) >= 2:
-        try:
-            _S = _anchor_spot(t.get("instrument"), legs)
-            # the TV allowance grows with the DTE (the D140 0.25-of-width
-            # default is a 0DTE calibration — a 30-DTE mid can legitimately
-            # sit far higher); linear in days = a loose upper bound, so the
-            # gate only holds marks no tradeable price can explain
-            _dte = 0
-            try:
-                _dte = max(0, (_date.fromisoformat(
-                    str(t.get("expiry") or "")[:10])
-                    - us_session_for_today()).days)
-            except Exception:
-                _dte = 0
-            _cap = anchor_close_cap(legs, _S, tv_pct=0.25 * max(1.0, _dte)) \
-                if _S else None
-        except Exception:
-            _cap = None
+    if len(t.get("legs") or []) >= 2:
+        _cap = _spot_bound(t)
         if _cap is not None and mk > float(_cap):
             return False, (f"D216 held {t.get('id')}: mark {mk:.2f} above the "
                            f"spot-implied bound {_cap:.2f} (gappy mid) — "
@@ -673,6 +680,39 @@ def mark_fire_ok(t, mk, quote_fn):
         return False, (f"D216 held {t.get('id')}: mark {mk:.2f} does not "
                        f"confirm on re-quote {mk2}")
     return True, "ok"
+
+
+def tape_truth_pnl(t, fill_px):
+    """D217 (2026-12-03): the tape-truth P&L — the same trade judged on real
+    marks instead of the venue's fill model. The Tradier sandbox FILLS are
+    simulated (2026-12-02: the leg prints carried noise tails; MU's 'fill'
+    printed 54% under his real $23 entry) so the booked P&L is venue-model
+    and drifts either way vs the tape. The tape column anchors:
+      entry = HIS stated price (the card — the real market at his post),
+              stamped as tape_entry at the fill before the rebase overwrites;
+      exit  = the decision mark (the real quote the exit was decided on),
+              D216-capped at the spot-implied bound so a gappy mid cannot
+              judge the exit either; the venue fill is the fallback.
+    Booked beside pnl as tape_pnl — the go-live verdict reads this column."""
+    try:
+        _in = t.get("tape_entry")
+        if _in is None:
+            _in = t.get("entry")
+        _in = float(_in)
+    except (TypeError, ValueError):
+        return None
+    try:
+        _out = float(t.get("_exit_mark")) \
+            if t.get("_exit_mark") is not None else float(fill_px)
+    except (TypeError, ValueError):
+        return None
+    _cap = _spot_bound(t)
+    if _cap is not None:
+        _out = min(_out, float(_cap))
+    mult = 1 if str(t.get("direction") or "").lower() == "long" else -1
+    per = 1 if t.get("executor") == "tradier_stock" else 100
+    size = t.get("qty") or 1
+    return round(mult * (_out - _in) * per * size, 2)
 
 
 def tiger_stock_quote(ticker):
@@ -1980,6 +2020,12 @@ def rebase_levels(t, fill):
             t["stop"] = round(float(t["stop"]) * f, 4)
         if t.get("targets"):
             t["targets"] = [round(float(x) * f, 4) for x in t["targets"]]
+    # D217: the tape anchor — HIS stated price when the venue fill is the
+    # untrustworthy class (card_entry_far: the sandbox's simulated fills
+    # print 50%+ off the tape), otherwise the fill itself (Alpaca/BB fill at
+    # the real NBBO and a better entry is a real edge)
+    if t.get("tape_entry") is None:
+        t["tape_entry"] = orig if t.get("card_entry_far") else fill
     t["entry"] = fill
 
 
@@ -2555,6 +2601,11 @@ def book_tradier_close(t, fill_px, st):
         t["pnl"] = None          # credit never parsed: PnL not computable
     else:
         t["pnl"] = round(mult * (fill_px - t["entry"]) * per * size, 2)
+    # D217: the parallel tape-truth estimate (the venue fills are simulated)
+    try:
+        t["tape_pnl"] = tape_truth_pnl(t, fill_px)
+    except Exception:
+        t["tape_pnl"] = None
     t["exit_price"], t["exit_ts"] = fill_px, now()
     t.pop("close_order_id", None)
     if part:
@@ -2584,8 +2635,9 @@ def book_tradier_close(t, fill_px, st):
     arrow = "🎯" if t["pnl"] and t["pnl"] > 0 else "🚪"
     entry_s = f"{t['entry']:.2f}" if t.get("entry") is not None else "?"
     pnl_s = f"${t['pnl']:+.2f}" if t.get("pnl") is not None else "n/a (entry unparsed)"
+    tape_s = (f" | tape ${t['tape_pnl']:+.2f}" if t.get("tape_pnl") is not None else "")
     push(f"{arrow} CLOSED {t['instrument']} {t['direction']} @ fill {fill_px:.2f}\n"
-         f"{t['fill_note']} | entry {entry_s} | PnL {pnl_s} (Tradier fill, paper)", st)
+         f"{t['fill_note']} | entry {entry_s} | PnL {pnl_s}{tape_s} (Tradier fill, paper)", st)
     save_state(st)
 
 
