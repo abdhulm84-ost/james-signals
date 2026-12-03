@@ -4747,7 +4747,7 @@ def text_legs(text):
     import re as _re
     legs = []
     pair_re = _re.compile(
-        r"(\d{2,5}(?:\.\d{1,2})?)\s*([cp])?\s*/\s*(\d{2,5}(?:\.\d{1,2})?)\s*([cp])?",
+        r"(?<![$\d])(\d{2,5}(?:\.\d{1,2})?)\s*([cp])?\s*/\s*(?<![$\d])(\d{2,5}(?:\.\d{1,2})?)\s*([cp])?",
         _re.I)
     for m in pair_re.finditer(text or ""):
         win = (text or "")[m.end():m.end() + 40]   # side words AFTER the pair
@@ -4776,7 +4776,7 @@ def text_legs(text):
         return legs          # the shorthand IS the message's spread
     cur = "buy"
     for m in _re.finditer(
-            r"(sell|buy)|(\d{2,5})\s*([cp])\s*(?:/\s*([cp]))?", text or "", _re.I):
+            r"(sell|buy)|(?<![$\d])(\d{2,5})\s*([cp])\s*(?:/\s*([cp]))?", text or "", _re.I):
         if m.group(1):
             cur = "sell" if m.group(1).lower() == "sell" else "buy"
         elif m.group(2):
@@ -4988,7 +4988,7 @@ def text_spread(text):
     # omitted. Date-shaped pairs are refused ("Bear calls for 11/3" is a date,
     # not strikes). Verbs win when present — the explicit form parses below.
     _pair = re.compile(
-        r"(\d{2,5}(?:\.\d{1,2})?)\s*([cp])?\s*/\s*(\d{2,5}(?:\.\d{1,2})?)\s*([cp])?",
+        r"(?<![$\d])(\d{2,5}(?:\.\d{1,2})?)\s*([cp])?\s*/\s*(?<![$\d])(\d{2,5}(?:\.\d{1,2})?)\s*([cp])?",
         re.I)
     for pm in _pair.finditer(t):
         # side words bind AFTER the pair only ("7400/7410 bull puts"); a
@@ -5109,6 +5109,17 @@ def text_struct(text):
     collect' is a debit by the legs). Flag it; never auto-trade it."""
     text = _shorthand_pairs(text)
     legs, _ = text_spread(text)
+    # D231 (2026-12-04): a $-money is never a strike — '$180' in the
+    # buy-back report minted a phantom buy-180C leg (msg 4898). The
+    # legs must be grounded in real strikes, not prices.
+    try:
+        _money = {float(m.group(1).replace(',', '')) for m in
+                  re.finditer(r'[$][ ]?([0-9,]+(?:[.][0-9]+)?)', text or '')}
+        if _money:
+            legs = [l for l in legs
+                    if float(l.get('strike') or 0) not in _money]
+    except Exception:
+        pass
     flags = []
     cr = text_credit(text)
     if len(legs) < 2:
