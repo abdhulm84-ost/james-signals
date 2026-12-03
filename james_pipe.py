@@ -2037,9 +2037,15 @@ def rebase_levels(t, fill):
         t["card_credit_gap_pct"] = round(abs(fill - orig) / orig * 100, 1)
     if orig > 0 and fill != orig:
         f = fill / orig
-        if t.get("stop"):
+        # D232 (2026-12-04, user: 'the way he does we shud do the same —
+        # entry, target, fill'): HIS stated levels are the law. The single-
+        # option calls carry ABSOLUTE prices ('Targets $0.75/0.95/1.3, SL
+        # 0.3') — the IBIT's 0.75 target filled for him ('1st target done')
+        # while ours sat at the rebased 0.86 and rode to the stop. Only the
+        # SYNTHESIZED levels (the house defaults) track the entry gap.
+        if t.get("stop") and not t.get("_levels_stated"):
             t["stop"] = round(float(t["stop"]) * f, 4)
-        if t.get("targets"):
+        if t.get("targets") and not t.get("_levels_stated"):
             t["targets"] = [round(float(x) * f, 4) for x in t["targets"]]
     # D217: the tape anchor — HIS stated price when the venue fill is the
     # untrustworthy class (card_entry_far: the sandbox's simulated fills
@@ -2364,6 +2370,7 @@ def open_option_trade(card, msg_id, st, text=None):
     stop = card["stop"]
     if stop and entry and abs(stop - entry) <= 0.001 * entry:
         stop = None
+    _stated = bool(stop or card.get("targets"))
     if stop is None and entry:
         pct = float(CFG.get("single_stop_pct", 40.0)) / 100
         stop = round(entry * (1 + pct), 2) if _short else round(entry * (1 - pct), 2)
@@ -2372,7 +2379,7 @@ def open_option_trade(card, msg_id, st, text=None):
         targets = [round(entry + 2 * (entry - stop), 2)]        # house 2R
     t = {"id": trade_id, "msg_id": msg_id, "instrument": label,
          "symbol": underlying, "direction": ("short" if _short else "long"), "entry": entry,
-         "stop": stop, "targets": targets,
+         "stop": stop, "targets": targets, "_levels_stated": _stated,
          "confidence": card["confidence"], "horizon": card["horizon"],
          "rationale": card["rationale"], "opened": now(),
          "status": "pending", "executor": "tradier",
