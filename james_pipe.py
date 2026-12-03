@@ -3331,7 +3331,7 @@ def non_entry_class(text):
     return "narrative"
 
 
-def exit_command_wins(text):
+def _exit_whole(text):
     """EXIT-COMMAND PRECEDENCE (msg 3553 miss: 'Pl book them and we can enter
     again if it breaks the box'). A management COMMAND is the actionable
     instruction even when the message mentions an entry in a CONDITIONAL
@@ -3378,6 +3378,57 @@ def exit_command_wins(text):
     return (bool(mgmt)
             and not re.search(r"\b(sell|buy)\b", t, re.I)
             and not has_tradeable_content(t))
+
+def exit_command_wins(text):
+    """EXIT precedence (D224): the whole-text rule first (the D212
+    imperative + the D196 idiom + the scope guards), then the CLAUSE
+    fallback — the image-merge buries captions ('ITM +$420 ... Book gains'
+    failed the whole-text imperative while 'Book gains' alone passed —
+    the 2026-12-02 msg 4869). Each clause reads alone with the same
+    guards; the imperative-verb segments are tried last, blocked by any
+    conditional/advice prefix (the recap and 'we should' stay non-exits)."""
+    if _exit_whole(text or ""):
+        return True
+    t = text or ""
+    try:
+        from intent_layer import split_clauses
+        cs = split_clauses(t)
+    except Exception:
+        cs = []
+    _stat = ("closed at", "will close", "closes at", "closing at",
+             "went to", "went all")
+    if len(cs) > 1 and any(_exit_whole(c) for c in cs
+                           if not any(w2 in c.lower() for w2 in _stat)):
+        return True
+    verbs = ("book", "take", "trim", "cut", "exit", "close",
+             "cover", "add")
+    low = t.lower()
+    for v in verbs:
+        start = 0
+        while True:
+            k = low.find(v, start)
+            if k < 0:
+                break
+            start = k + 1
+            seg = low[k:]
+            if any(w2 in seg for w2 in ("closed at", "will close",
+                                        "closes at", "closing at",
+                                        "went to", "went all")):
+                continue
+            if any(w2 in low[:k] for w2 in ("if ", " when ", "whoever",
+                                           "anyone", "those who", "should",
+                                           "would", "could", "might",
+                                           "missed", "yesterday")):
+                continue
+            if any(w2 in seg for w2 in ("if ", " when ", "whoever",
+                                       "anyone", "those who", "should",
+                                       "would", "could", "might",
+                                       "missed", "yesterday")):
+                continue
+            if _exit_whole(t[k:]):
+                return True
+    return False
+
 
 
 def _structure_family(text):
