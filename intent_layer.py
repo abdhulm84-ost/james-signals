@@ -85,6 +85,11 @@ def clause_claims(c):
             claims.append(f"${val}")
     if not claims and _QUAL.search(c):
         claims.append(f"qualitative: {c[:40]}")
+    # D233 (2026-12-04, user "fix this one"): the 'target done' status
+    # claim ('1st target done✅', 'T1 done') is a claim — his level hit.
+    if not claims and re.search(
+            r"(?:target|t[p]?\s?[0-9]|tp[0-9])\s*(?:is\s+)?done", c, re.I):
+        claims.append(f"target-done: {c[:32]}")
     return claims
 
 
