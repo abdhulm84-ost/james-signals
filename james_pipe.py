@@ -2256,6 +2256,18 @@ def open_option_trade(card, msg_id, st, text=None):
     # reject expiries that are already gone; a signal can arrive after the close.
     # Compare against the US session date, not the NZ clock (msg 3669 'for 10/30'
     # arrived US morning and was rejected by an NZ date already on 10/31).
+    if expiry and _expiry_far(expiry):
+        park_signal(norm if "norm" in dir() else (card or {}), msg_id,
+                    text or (card.get("rationale") or ""),
+                    f"expiry {str(expiry)[:10]} is beyond the "
+                    f"{CFG.get('max_expiry_days', 45)}-day horizon — the "
+                    f"wrong-contract risk (D228); parked")
+        ledger_row({**(card or {}), "event": "EXPIRY_FAR", "msg_id": msg_id,
+                    "reason": f"expiry {str(expiry)[:10]} beyond the horizon "
+                              f"— parked (D228)",
+                    "raw": (text or card.get("rationale") or "")[:80]})
+        save_state(st)
+        return
     try:
         exp_d = _date.fromisoformat(str(expiry))
     except ValueError:
@@ -5337,6 +5349,25 @@ def _add_language(text):
     return bool(ADD_LANG.search(text or ""))
 
 
+def _expiry_far(expiry):
+    """D228 (2026-12-04, user "yp build it"): the wrong-contract guard for
+    STATED dates. His calls are 0DTE-2wk — msg 4882's 'for 11/3' rolled to
+    Nov-2027 (the LEAPS) and the 9.30 limit rested on a contract that can
+    never fill at that price, while his own 15 lots filled 9.30 on the
+    12/03 0DTE and won +$1,800. A stated expiry beyond max_expiry_days
+    parks loudly; the text-twin machinery settles the real date."""
+    try:
+        _d = (_date.fromisoformat(str(expiry)[:10])
+              - us_session_for_today()).days
+    except Exception:
+        return False
+    try:
+        _lim = int(CFG.get("max_expiry_days") or 45)
+    except (TypeError, ValueError):
+        _lim = 45
+    return _d > _lim
+
+
 def _dte_context_ok(text, msg_id):
     """D221 (2026-12-03, user 'build them'): an unstated-date call is
     TODAY's 0DTE when the context proves it — the message lands inside the
@@ -5977,6 +6008,19 @@ def open_multileg_tradier(norm, text, msg_id, st):
                     "reason": f"no date stated — today's 0DTE ({expiry}) by "
                               f"the in-session context (D221)",
                     "raw": (text or "")[:80]})
+    if expiry and _expiry_far(expiry):
+        park_signal(norm, msg_id, text,
+                    f"expiry {str(expiry)[:10]} is beyond the "
+                    f"{CFG.get('max_expiry_days', 45)}-day horizon — the "
+                    f"wrong-contract risk (D228); parked")
+        push("🛑 FAR EXPIRY (msg %s) — %s is months out; his calls are "
+             "0DTE-2wk. Parked as the wrong-contract risk (D228)."
+             % (msg_id, str(expiry)[:10]), st)
+        ledger_row({**norm, "event": "EXPIRY_FAR", "msg_id": msg_id,
+                    "reason": f"expiry {str(expiry)[:10]} beyond the horizon "
+                              f"— parked (D228)", "raw": (text or "")[:80]})
+        save_state(st)
+        return
     if expiry and not norm.get("expiry") and not _DATE_STATED.search(text or ""):
         norm["expiry_guessed"] = True
         # D206 (2026-12-02): a GUESSED expiry must not TRADE. TL4567 rode a

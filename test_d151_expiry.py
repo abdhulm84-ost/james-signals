@@ -25,6 +25,10 @@ import james_pipe as jp          # noqa: E402
 FAILS = []
 PUSHES, LEDGER = [], []
 jp.save_state = lambda st: None
+# D40 clock-pin: this file proves the GUESS path (the next-Friday
+# fallback) — the D221 context-expiry must not leak in, so the
+# session reads shut.
+jp.market_open_now = lambda: False
 jp.push = lambda t, s: PUSHES.append(t)
 jp.ledger_row = lambda r: LEDGER.append(r)
 jp._load_book = lambda: jp.Book()
