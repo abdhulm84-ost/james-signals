@@ -627,6 +627,12 @@ def _spot_bound(t):
         return None
     try:
         _S = _anchor_spot(t.get("instrument"), legs)
+        if not _S:
+            # D235: the canon fallback (SPXW -> SPX -> SPX500) — the crash
+            # quote dropouts must not unbound the estimate
+            for _alt in (t.get("symbol"), t.get("opt_underlying")):
+                if _alt and not _S:
+                    _S = _anchor_spot(_alt, legs)
         _dte = 0
         try:
             _dte = max(0, (_date.fromisoformat(
@@ -748,6 +754,13 @@ def tape_truth_pnl(t, fill_px):
     _cap = _spot_bound(t)
     if _cap is not None:
         _out = min(_out, float(_cap))
+    elif t.get("_exit_mark") is not None:
+        # D235 (2026-12-04, user: 'it shudn't hallcinate me'): the mark
+        # cannot be verified against the spot — never let an unverifiable
+        # mark set the tape number (the crash gappy mids wrote -740/-1420
+        # on two winners). Return None: the estimate falls back to the
+        # booked and the scoreboard says so.
+        return None
     mult = 1 if str(t.get("direction") or "").lower() == "long" else -1
     per = 1 if t.get("executor") == "tradier_stock" else 100
     size = t.get("qty") or 1

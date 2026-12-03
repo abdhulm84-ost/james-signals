@@ -113,8 +113,17 @@ def main(days=7, show_all=False):
             if not show_all and (not ts or ts[:10] < cut):
                 continue                     # the same window as the board
             v = t.get("tape_pnl")
+            _bk = t.get("pnl")
+            try:
+                if v is not None and _bk is not None and                         abs(float(v) - float(_bk)) > max(300.0, 0.5 * abs(float(_bk))):
+                    v = None     # D235: the tape diverges impossibly from the
+                                 # booked on the same trade = the phantom mark
+                                 # (the crash's gappy mids) — unverified, the
+                                 # booked stands (the no-hallucinate rule)
+            except (TypeError, ValueError):
+                v = None
             if v is None:
-                v = t.get("pnl")
+                v = _bk
             if v is None:
                 continue
             try:
