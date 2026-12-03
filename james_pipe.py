@@ -3427,12 +3427,12 @@ def exit_command_wins(text):
                                         "closes at", "closing at",
                                         "went to", "went all")):
                 continue
-            if any(w2 in low[:k] for w2 in ("if ", " when ", "whoever",
+            if any(w2 in low[:k] for w2 in (" when ", "whoever",
                                            "anyone", "those who", "should",
                                            "would", "could", "might",
                                            "missed", "yesterday")):
                 continue
-            if any(w2 in seg for w2 in ("if ", " when ", "whoever",
+            if any(w2 in seg for w2 in (" when ", "whoever",
                                        "anyone", "those who", "should",
                                        "would", "could", "might",
                                        "missed", "yesterday")):
@@ -5349,6 +5349,41 @@ def _add_language(text):
     return bool(ADD_LANG.search(text or ""))
 
 
+def _snap_typo_date(text):
+    """D229 (2026-12-04, user: the typo-corrector): his MONTH typos snap
+    to the session the DAY names. 'for 11/3' posted on Dec 3 = the day 3
+    names today — the month was the typo (the msg 4882 class: his 15 lots
+    filled 9.30 on the 12/03 0DTE and won +$1,800 while we rode a LEAPS).
+    Rules: the M/D form with a PAST month; the day names today or
+    tomorrow; in-session only. Loud on purpose — every correction is
+    announced."""
+    m = re.search("([0-9]{1,2})/([0-9]{1,2})", text or "")
+    if not m:
+        return None
+    try:
+        mo, dy = int(m.group(1)), int(m.group(2))
+        if mo > 12 or dy > 31 or dy < 1 or mo < 1:
+            return None
+    except (TypeError, ValueError):
+        return None
+    try:
+        today = us_session_for_today()
+    except Exception:
+        return None
+    if mo == today.month:
+        return None                  # the current month is not a typo
+    import datetime as _dt
+    for _d in (today, today + _dt.timedelta(days=1)):
+        if dy == _d.day:
+            try:
+                if not market_open_now():
+                    return None
+            except Exception:
+                return None
+            return _d.isoformat()[:10]
+    return None
+
+
 def _expiry_far(expiry):
     """D228 (2026-12-04, user "yp build it"): the wrong-contract guard for
     STATED dates. His calls are 0DTE-2wk — msg 4882's 'for 11/3' rolled to
@@ -6009,18 +6044,31 @@ def open_multileg_tradier(norm, text, msg_id, st):
                               f"the in-session context (D221)",
                     "raw": (text or "")[:80]})
     if expiry and _expiry_far(expiry):
-        park_signal(norm, msg_id, text,
+        _snap = _snap_typo_date(text)
+        if _snap:
+            push("🔧 DATE SNAPPED (msg %s) — '%s' is a month typo; the day "
+                 "names %s (D229)." % (msg_id, str(expiry)[:10], _snap), st)
+            ledger_row({**norm, "event": "EXPIRY_SNAP", "msg_id": msg_id,
+                        "reason": f"month typo {str(expiry)[:10]} -> {_snap} "
+                                  f"(the day names it, D229)",
+                        "raw": (text or "")[:80]})
+            expiry = _snap
+            norm["expiry"] = expiry
+            norm["expiry_guessed"] = False
+        else:
+            park_signal(norm, msg_id, text,
                     f"expiry {str(expiry)[:10]} is beyond the "
                     f"{CFG.get('max_expiry_days', 45)}-day horizon — the "
                     f"wrong-contract risk (D228); parked")
-        push("🛑 FAR EXPIRY (msg %s) — %s is months out; his calls are "
-             "0DTE-2wk. Parked as the wrong-contract risk (D228)."
-             % (msg_id, str(expiry)[:10]), st)
-        ledger_row({**norm, "event": "EXPIRY_FAR", "msg_id": msg_id,
-                    "reason": f"expiry {str(expiry)[:10]} beyond the horizon "
-                              f"— parked (D228)", "raw": (text or "")[:80]})
-        save_state(st)
-        return
+            push("🛑 FAR EXPIRY (msg %s) — %s is months out; his calls are "
+                 "0DTE-2wk. Parked as the wrong-contract risk (D228)."
+                 % (msg_id, str(expiry)[:10]), st)
+            ledger_row({**norm, "event": "EXPIRY_FAR", "msg_id": msg_id,
+                        "reason": f"expiry {str(expiry)[:10]} beyond the "
+                                  f"horizon — parked (D228)",
+                        "raw": (text or "")[:80]})
+            save_state(st)
+            return
     if expiry and not norm.get("expiry") and not _DATE_STATED.search(text or ""):
         norm["expiry_guessed"] = True
         # D206 (2026-12-02): a GUESSED expiry must not TRADE. TL4567 rode a
