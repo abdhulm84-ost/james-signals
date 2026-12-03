@@ -10220,6 +10220,23 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
     _br_inst = norm.get("instrument")
     if _br_inst and str(_br_inst).upper() in _TICK_STOP:
         _br_inst = None
+    # D227 (2026-12-03): the scope resolution requires a REAL command. A
+    # claim/report misread as an exit (msg 4874 '100% on all SPX bear
+    # calls'; the 3769 scar 'booked gains on CLX, FISV' closed 2 unrelated
+    # positions) must never close anything — the imperative + the non-report
+    # tense only.
+    _txt_l = (text or "").lower()
+    _report = any(w in _txt_l for w in ("booked", "took gains", "took ",
+                                       "we booked", "we took", "we collected",
+                                       "made gains", "have booked", "will book",
+                                       "going to book"))
+    if _report or not exit_command_wins(text or ""):
+        push("⚠️ NOT A COMMAND (msg %s) — a report/claim is no exit; "
+             "nothing closed (D227)." % msg_id, st)
+        ledger_row({**norm, "event": "AMBIG_EXIT", "msg_id": msg_id,
+                    "reason": "report/claim — not an exit command (D227)",
+                    "raw": (text or "")[:80]})
+        return
     uset = {_canon_underlying(x) for x in (scope_instruments(text) |
                                            ({_br_inst} if _br_inst else set()))}
     uset.discard(None)
@@ -10252,11 +10269,54 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
             hits = [t for t in st.get("open", {}).values()
                     if _fam_ok(t, fam) and _strikes_ok(t, named)]
         else:
-            push("⚠️ AMBIGUOUS EXIT (msg %s) — no ticker/family/strikes named; "
-                 "not closing anything" % msg_id, st)
-            ledger_row({**norm, "event": "AMBIG_EXIT", "msg_id": msg_id,
-                        "reason": "unnamed exit refused (no scope)", "raw": (text or "")[:80]})
-            return
+            # D227 (2026-12-03, user "yep build the scope"): the unnamed
+            # "book gains" scopes itself — one open family is the obvious
+            # scope; several get the TAPE scope (the GREEN ones only —
+            # 'gains' means the winners; the red ones hold per his words).
+            # The lse_exit_study validated the rule (19 GREEN vs 8 red).
+            # Guard: the TEXT-imperative only — a claim misread as an exit
+            # (msg 4874 "100% on all SPX bear calls") must never close.
+            _open = [t for t in st.get("open", {}).values()
+                     if _fam_ok(t, fam) and _strikes_ok(t, named)]
+
+            def _green(t):
+                try:
+                    mk = t.get("_exit_mark")
+                    if mk is None:
+                        mk = spread_mark(t) if t.get("legs") else opt_mark(t)
+                    if mk is None:
+                        return False
+                    mk, e = float(mk), float(t.get("entry") or 0)
+                    return (mk < e) if str(
+                        t.get("direction") or "").lower().startswith("s")                         else (mk > e)
+                except Exception:
+                    return False
+            _imperative = False
+            try:
+                _imperative = bool(exit_command_wins(text or ""))
+            except Exception:
+                _imperative = False
+            if not _imperative:
+                hits = []            # a claim misread as an exit closes NOTHING
+            elif len(_open) == 1:
+                hits = _open
+            else:
+                hits = [t for t in _open if _green(t)]
+            if hits:
+                push("🎯 TAPE SCOPE (msg %s) — unnamed exit: closing %d "
+                     "position(s) (the green ones / the single family) — "
+                     "'book gains' = the winners (D227)." % (msg_id, len(hits)),
+                     st)
+                ledger_row({**norm, "event": "EXIT_SCOPE", "msg_id": msg_id,
+                            "reason": f"unnamed exit — the tape scope closes "
+                                      f"{len(hits)} position(s) (D227)",
+                            "raw": (text or "")[:80]})
+            else:
+                push("⚠️ AMBIGUOUS EXIT (msg %s) — no scope named and nothing "
+                     "green to book; not closing anything" % msg_id, st)
+                ledger_row({**norm, "event": "AMBIG_EXIT", "msg_id": msg_id,
+                            "reason": "unnamed exit refused (no scope)", "raw": (text or "")[:80]})
+                return
     # D67 (2026-11-16, SPX-critical): a management command acts on positions we
     # HOLD. An entry that has not filled is not a position — msg 4271 'Big drop
     # on SPX, 7615 t1 to book 80% gains' cancelled TWO unfilled SPX entries
