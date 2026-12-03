@@ -5114,7 +5114,7 @@ def text_struct(text):
     return legs, flags, cr
 
 
-def sized_qty(raw=None, ceiling=None):
+def sized_qty(raw=None, ceiling=None, band=None):
     """D218 (2026-12-03): the sizing engine. The user lifted the qty-1
     ceiling ('lot: 3'): the standard size is lots_per_trade (3) on every
     taken trade — flat, because the 2026-12-03 calibration showed the
@@ -5127,7 +5127,18 @@ def sized_qty(raw=None, ceiling=None):
         lots = int(CFG.get("lots_per_trade") or 3)
     except (TypeError, ValueError):
         lots = 3
-    return resolve_qty(raw, lots, ceiling=ceiling)
+    q = resolve_qty(raw, lots, ceiling=ceiling)
+    # D226 (2026-12-03): a clearly RED band holds 1 lot until its sample
+    # firms up (the user: '1 out of 8 ... leave it to one'). The flat-3
+    # stays for the standard classes; the band is the class's own record.
+    if band:
+        try:
+            w, l, n = int(band[0]), int(band[1]), int(band[2])
+            if n >= 3 and (w + l) > 0 and (100.0 * w / (w + l)) < 40.0:
+                q = min(q, 1)
+        except (TypeError, ValueError, IndexError):
+            pass
+    return q
 
 
 def resolve_qty(*vals, ceiling=None):
@@ -5906,7 +5917,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
                                    for l in legs_raw):
                 sh_exp = _signal_expiry(norm.get("expiry"), text,
                                        asof=_asof_for_msg(msg_id, st))
-                sh_qty = sized_qty(norm.get("qty"))
+                sh_qty = sized_qty(norm.get("qty"), band=norm.get("_band"))
                 st.setdefault("shadow", {})[sh_id] = {
                     "id": sh_id, "msg_id": msg_id, "instrument": under,
                     "legs": [(l.get("strike"), str(l.get("right")).lower(),
@@ -6204,7 +6215,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
         _requested = int(float(norm.get("qty"))) if norm.get("qty") else None
     except (TypeError, ValueError):
         _requested = None
-    qty = sized_qty(norm.get("qty"))
+    qty = sized_qty(norm.get("qty"), band=norm.get("_band"))
     _iq = norm.get("img_qty")
     _cmp = _requested if _requested is not None else qty
     if _iq and _cmp and int(_iq) != int(_cmp):
@@ -9872,6 +9883,10 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
                         "instrument": norm.get("instrument"),
                         "direction": norm.get("direction"),
                         "reason": _line, "raw": (text or "")[:80]})
+            try:
+                norm["_band"] = _jpat.band_stats(_fp)   # D226: the sizing clamp
+            except Exception:
+                pass
         except Exception as _e:
             log(f"pattern advisory skipped msg {msg_id}: {type(_e).__name__}")
         norm["entry"] = tcredit or norm.get("entry") or (norm.get("spread") or {}).get("net")

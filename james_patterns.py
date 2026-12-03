@@ -151,6 +151,16 @@ def build():
 
 
 # ------------------------------------------------------------------- lookup
+def band_stats(fp):
+    """D226 (2026-12-03): the band's (wins, losses, n) for the sizing clamp —
+    a clearly red band holds 1 lot until its sample firms up (the user:
+    'a class whose own band reads clearly red stays at 1 lot... when one
+    crosses n=30 it earns its real sizing')."""
+    p = load_patterns().get(fp) or {}
+    return (int(p.get("wins") or 0), int(p.get("losses") or 0),
+            int(p.get("n") or 0))
+
+
 def load_patterns():
     if not OUT.exists():
         return {}
