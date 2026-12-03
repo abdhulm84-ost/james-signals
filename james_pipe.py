@@ -5067,12 +5067,35 @@ def text_spread(text):
     return legs, []
 
 
+def _shorthand_pairs(text):
+    """D225 (2026-12-03): 'X/Y Bear calls' is HIS vertical shorthand — sell
+    the lower call + buy the higher (the credit spread), never two shorts.
+    Msg 4879 ('QQQ 665/667 Bear calls ... collect $107') parked as a naked
+    package (the D158 all-sells guard) while he traded the defined-risk
+    class all day. 'Bear calls' and 'Bull puts' resolve; anything else
+    keeps its old parse."""
+    def _sub(m):
+        a, b = float(m.group(1)), float(m.group(2))
+        dirw = (m.group(3) or "").lower()
+        fam = (m.group(4) or "")[:1].lower()
+        lo, hi = min(a, b), max(a, b)
+        if fam == "c" and "bear" in dirw:
+            return f"Sell {lo:g}C n Buy {hi:g}C"
+        if fam == "p" and "bull" in dirw:
+            return f"Sell {hi:g}P n Buy {lo:g}P"
+        return m.group(0)
+    return re.sub(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*"
+                  r"((?:bear|bull)\s+)?(calls?|puts?)",
+                  _sub, text or "", flags=re.I)
+
+
 def text_struct(text):
     """(legs, flags, credit) for ROUTING: text_spread legs plus consistency
     checks. A stated 'collect' contradicts the legs when the sold strike sits
     on the wrong side (credit puts must sell the HIGHER strike, credit calls
     the LOWER) — James's typo pattern (msg 3681: 'Sell SPX 7605/Buy 7695P n
     collect' is a debit by the legs). Flag it; never auto-trade it."""
+    text = _shorthand_pairs(text)
     legs, _ = text_spread(text)
     flags = []
     cr = text_credit(text)
