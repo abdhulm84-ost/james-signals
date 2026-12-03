@@ -43,7 +43,9 @@ def main(days=7, show_all=False):
     calls, traded, wins_captured, wins_missed, losses_captured = 0, 0, 0, 0, 0
     net = 0.0
     per = {}
+    rows_raw = []
     for r in csv.reader(open(ROOT / "signals.csv", encoding="utf-8")):
+        rows_raw.append(r)
         if len(r) < 4 or not r[0] or r[0] < (cut if not show_all else ""):
             continue
         if r[1] not in ("ORDER", "PARKED", "CONFIDENCE", "EXIT", "NO_TRADE"):
@@ -59,6 +61,7 @@ def main(days=7, show_all=False):
         if mid not in per or r[1] == "ORDER":
             per[mid] = rec
     rows = sorted(per.values())
+    rows_all = rows_raw
     for (ts, verdict, txt, mid) in rows:
         calls += 1
         t = trades.get(mid)
@@ -96,6 +99,34 @@ def main(days=7, show_all=False):
     print(f"  wins captured / missed    : {wins_captured} / {wins_missed}")
     print(f"  WIN-TRANSFER              : {transfer:.0f}%   (target 65%)")
     print(f"  class net (booked)        : {net:+.0f}")
+    # ---- the FUTURES-PLAN class (the D213 brackets): his daily S/R + view
+    # maps. The score decides when this lane earns real sizing (the user:
+    # 'if it scoring well then we will find suitable to start paper trade
+    # them'). The 2026-12-04 baseline: 11 fired, 6W/5L, net -$105.
+    try:
+        plan_rows = [r for r in rows_all if len(r) > 1 and r[1] == "ARMED_BRACKET"]
+        fired = [(k, t) for k, t in trades.items()
+                 if isinstance(t, dict)
+                 and str(t.get("rationale") or "").startswith("armed bracket")]
+        pw = pl = 0
+        pnet = 0.0
+        for k, t in fired:
+            v = t.get("pnl")
+            if v is None:
+                continue
+            v = float(v)
+            pnet += v
+            if v > 0:
+                pw += 1
+            elif v < 0:
+                pl += 1
+        print(f"  FUTURES-PLAN (the brackets)  : {len(plan_rows)} armed / "
+              f"{pw + pl} scored  {pw}W/{pl}L  net ${pnet:+.0f}")
+        print(f"      (holds at small size until the re-score turns positive)")
+    except Exception as e:
+        print(f"  FUTURES-PLAN: unavailable ({type(e).__name__})")
+    print(f"  TAPE-SCOPE verdict          : the unnamed 'book gains' closes "
+          f"the GREEN ones only (the study: 19 GREEN vs 8 red)")
     if rows:
         print("  recent calls:")
         for x in rows[-10:]:
