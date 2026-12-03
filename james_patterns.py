@@ -156,7 +156,17 @@ def band_stats(fp):
     a clearly red band holds 1 lot until its sample firms up (the user:
     'a class whose own band reads clearly red stays at 1 lot... when one
     crosses n=30 it earns its real sizing')."""
-    p = load_patterns().get(fp) or {}
+    pats = load_patterns()
+    p = pats.get(fp)
+    if not p:
+        # D230: the key's instrument part drifts (SPX vs SPX500) — fall back to the same tail (structure|direction|dte|qual|mgmt), the biggest n
+        tail = "|".join(str(fp).split("|")[1:])
+        best = None
+        for k, cand in pats.items():
+            if "|".join(k.split("|")[1:]) == tail:
+                if best is None or int(cand.get("n") or 0) > int(best.get("n") or 0):
+                    best = cand
+        p = best or {}
     return (int(p.get("wins") or 0), int(p.get("losses") or 0),
             int(p.get("n") or 0))
 

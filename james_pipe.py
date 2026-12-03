@@ -6308,6 +6308,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
     except (TypeError, ValueError):
         _requested = None
     qty = sized_qty(norm.get("qty"), band=norm.get("_band"))
+    norm["qty"] = qty          # D230: the ORDER must carry the sized qty — the Record reads norm["qty"] and the raw None went out as 1 lot (TL4892 booked 1 where the engine sizes 3)
     _iq = norm.get("img_qty")
     _cmp = _requested if _requested is not None else qty
     if _iq and _cmp and int(_iq) != int(_cmp):
