@@ -99,6 +99,36 @@ def main(days=7, show_all=False):
     print(f"  wins captured / missed    : {wins_captured} / {wins_missed}")
     print(f"  WIN-TRANSFER              : {transfer:.0f}%   (target 65%)")
     print(f"  class net (booked)        : {net:+.0f}")
+    # D234: the production-estimate — the real-mark read where recorded
+    # (the tape) else the booked, minus the modeled round-trip commission.
+    # The sandbox fills are simulated; this is the number to trust.
+    try:
+        import james_pipe as _jp
+        prod = 0.0
+        comm = 0.0
+        for k, t in trades.items():
+            if not isinstance(t, dict):
+                continue
+            ts = str(t.get("exit_ts") or "")
+            if not show_all and (not ts or ts[:10] < cut):
+                continue                     # the same window as the board
+            v = t.get("tape_pnl")
+            if v is None:
+                v = t.get("pnl")
+            if v is None:
+                continue
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                continue
+            if abs(v) > 3000:
+                continue                     # the crash-booking artifacts
+            prod += v
+            comm += float(_jp.commission_of(t))
+        print(f"  production-estimate       : ${prod - comm:+.0f}"
+              f"   (the tape where recorded else booked; less the ${comm:.0f} modeled commission)")
+    except Exception as e:
+        print(f"  production-estimate       : unavailable ({type(e).__name__})")
     # ---- the FUTURES-PLAN class (the D213 brackets): his daily S/R + view
     # maps. The score decides when this lane earns real sizing (the user:
     # 'if it scoring well then we will find suitable to start paper trade

@@ -703,6 +703,24 @@ def mark_fire_ok(t, mk, quote_fn, level=None, side=None):
     return True, "ok"
 
 
+def commission_of(t):
+    """D234 (2026-12-04, user: 'i need real numbers — it shudn't hallcinate
+    me'): the modeled round-trip commission — per contract (the legs x qty),
+    the discount-broker rate (config commission_per_contract_rt, default
+    1.50 = ~$0.65/side + the exchange fees). Production also pays real
+    bid/ask slippage; the tape column already prices the marks honestly."""
+    try:
+        rt = float(CFG.get("commission_per_contract_rt") or 1.50)
+    except (TypeError, ValueError):
+        rt = 1.50
+    try:
+        legs = max(1, len(t.get("legs") or []) or (1 if t.get("opt_id") else 1))
+        qty = int(t.get("qty") or 1)
+        return round(legs * qty * rt, 2)
+    except Exception:
+        return 0.0
+
+
 def tape_truth_pnl(t, fill_px):
     """D217 (2026-12-03): the tape-truth P&L — the same trade judged on real
     marks instead of the venue's fill model. The Tradier sandbox FILLS are
@@ -2655,6 +2673,12 @@ def book_tradier_close(t, fill_px, st):
         t["tape_pnl"] = tape_truth_pnl(t, fill_px)
     except Exception:
         t["tape_pnl"] = None
+    try:
+        _tp = t.get("tape_pnl")
+        t["prod_pnl"] = (round(float(_tp) - commission_of(t), 2)
+                         if _tp is not None else None)
+    except Exception:
+        t["prod_pnl"] = None
     t["exit_price"], t["exit_ts"] = fill_px, now()
     t.pop("close_order_id", None)
     if part:
@@ -2685,6 +2709,8 @@ def book_tradier_close(t, fill_px, st):
     entry_s = f"{t['entry']:.2f}" if t.get("entry") is not None else "?"
     pnl_s = f"${t['pnl']:+.2f}" if t.get("pnl") is not None else "n/a (entry unparsed)"
     tape_s = (f" | tape ${t['tape_pnl']:+.2f}" if t.get("tape_pnl") is not None else "")
+    if t.get("prod_pnl") is not None:
+        tape_s += f" | prod ${t['prod_pnl']:+.2f}"
     push(f"{arrow} CLOSED {t['instrument']} {t['direction']} @ fill {fill_px:.2f}\n"
          f"{t['fill_note']} | entry {entry_s} | PnL {pnl_s}{tape_s} (Tradier fill, paper)", st)
     save_state(st)
