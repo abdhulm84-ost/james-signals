@@ -190,6 +190,22 @@ def _normalise(f: dict) -> dict:
                 rows.append(row)
         if rows:
             out["positions"] = rows
+    # D244: the SINGLE result/position card ('Options > SPXW 7310/7325 Calls
+    # ITM +$1,275.00 12/4 · 15 Credit Spreads') carries its mark in the FLAT
+    # fields — synthesize the row so the book snapshot and the outcome
+    # journal capture his uncalled wins with real dollars (the m4921/4924/
+    # 4925 class: +$2,250/+$825/+$1,275 were extracted and dropped).
+    if (out.get("positions") is None and out.get("pnl") is not None
+            and out.get("strikes")):
+        out["positions"] = [{
+            "instrument": out.get("instrument") or out.get("underlying"),
+            "underlying": out.get("underlying"),
+            "structure": out.get("structure"),
+            "expiry": out.get("expiry"),
+            "qty": out.get("qty"),
+            "pnl": out.get("pnl"),
+            "strikes": out.get("strikes"),
+        }]
     return out
 
 
