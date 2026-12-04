@@ -23,6 +23,7 @@ jp.ledger_row = lambda r: None
 jp.time.sleep = lambda s: None
 jp._lc_finish = lambda *a, **k: None
 jp._TRADIER = lambda: type("X", (), {"cancel": lambda *a, **k: (True, "ok")})()
+jp.market_open_now = lambda: True   # D243: the sweep is in-session-only
 _orig_cancel = jp._cancel_entry
 jp._cancel_entry = lambda t, why, st: CANCELLED.append(t.get("id"))
 jp.close_trade = lambda *a, **k: None

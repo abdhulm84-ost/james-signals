@@ -1332,6 +1332,27 @@ def market_open_now():
     return 9 * 60 + 30 <= mins < _close
 
 
+def _session_closed_now():
+    """True when today's US session has ENDED (past the bell; early closes
+    honoured) or today has no session at all (weekend/holiday). Pre-market
+    is NOT 'closed' — a same-day 0DTE that arrives before the open still
+    queues for the bell (market_open_now: anything received while the venue
+    is shut must QUEUE). D238 parks the 0DTE only AFTER the bell."""
+    n = us_now()
+    if n.weekday() >= 5 or market_holiday(n.date()):
+        return True
+    mins = n.hour * 60 + n.minute
+    _close = 16 * 60
+    _ec = _early_close_et(n.date())
+    if _ec:
+        try:
+            _h, _m = _ec.split(":")
+            _close = int(_h) * 60 + int(_m)
+        except (TypeError, ValueError):
+            pass
+    return mins >= _close
+
+
 def next_friday(from_day=None):
     """Nearest Friday strictly AFTER the current US session date (or after
     from_day, for a retro settle anchored to the row's own date). James's
@@ -2184,8 +2205,7 @@ def open_option_trade(card, msg_id, st, text=None):
                              expiry=o.get("expiry") or card.get("expiry"))
         # D198: the same refusal at the single-leg door (the >30%
         # unfavourable class refuses; the 5-30% tiers warn only).
-        if any("late:" in str(_r)
-               for _r in (_ec_res or {}).get("reasons") or []):
+        if _late_refusal_gate(_ec_res):
             park_signal(card, msg_id, text,
                         "entry refused: >30% unfavourable gap vs his number "
                         "— the edge is gone (D198)")
@@ -2266,6 +2286,13 @@ def open_option_trade(card, msg_id, st, text=None):
         log(f"opt: {raw_under} options unsupported on Tiger paper — PARKED")
         save_state(st)
         return
+    # D206 (2026-12-04): a date PRINTED on the image is a visible date —
+    # seed the card's expiry from the ticket so the no-date park cannot fire
+    # and the booked contract is the printed one (never the next-Friday guess)
+    if not o.get("expiry"):
+        _ix = _image_date(card or {})
+        if _ix:
+            o["expiry"] = _ix
     expiry = _signal_expiry(o.get("expiry"), text, asof=_asof_for_msg(msg_id, st))
     if len(str(expiry)) == 8:
         expiry = f"{str(expiry)[:4]}-{str(expiry)[4:6]}-{str(expiry)[6:]}"
@@ -2320,7 +2347,8 @@ def open_option_trade(card, msg_id, st, text=None):
         save_state(st)
         return
     try:
-        if exp_d == us_today() and not market_open_now():
+        if (exp_d == us_today() and not market_open_now()
+                and _session_closed_now()):
             ledger_row({**(card or {}), "event": "EXPIRY_GUESS", "msg_id": msg_id,
                         "reason": f"expiry {expiry} is today but the session "
                                   f"is over (D238)",
@@ -3329,6 +3357,40 @@ _DATE_STATED = re.compile(
     r"wed(?:nesday)?|thurs?(?:day)?|fri(?:day)?)\b", re.I)
 
 
+def _image_date(card):
+    """D206 (2026-12-04): the IMAGE is a date source too. A filled-order
+    ticket PRINTS its expiry ('SELL TO OPEN 1 SPXW 7225.000 C 11/27') and
+    message_on_image carries that OCR text — a date visible there is a
+    VISIBLE date (text or image), so the no-date park must not fire and the
+    BOOKED contract must be the printed one, never the next-Friday guess
+    (booking the guess when the ticket states the date is its own wrong
+    trade). Returns the printed date as ISO (year inferred like the text's
+    'for M/D' forms; a 2-digit year is honoured), or None. Only
+    whitespace-safe pairs count ('1/1.3' price ladders are not dates)."""
+    _it = str((card or {}).get("message_on_image") or "")
+    if not _it:
+        return None
+    for _m in re.finditer(
+            r"(?<![\d./])(\d{1,2})\s*/\s*(\d{1,2})"
+            r"(?:\s*/\s*(\d{2,4}))?(?!\.?\d)", _it):
+        _mo, _dy = int(_m.group(1)), int(_m.group(2))
+        if not (1 <= _mo <= 12 and 1 <= _dy <= 31):
+            continue
+        try:
+            if _m.group(3):
+                _y = int(_m.group(3))
+                _cand = _date(2000 + _y if _y < 100 else _y, _mo, _dy)
+            else:
+                _cand = _date(us_today().year, _mo, _dy)
+                if (_cand - us_today()).days < -1 and \
+                        (us_today() - _cand).days > 14:
+                    _cand = _date(us_today().year + 1, _mo, _dy)
+        except ValueError:
+            continue
+        return _cand.isoformat()
+    return None
+
+
 def non_entry_class(text):
     """Classify a non-entry message from its language (spec §1).
 
@@ -3417,7 +3479,8 @@ def _conditional_advice(t):
            "drop", "run", "reach", "come", "turn", "cross", "recover",
            "test", "fall", "ring", "expire")
     state = ("you see", "see it", "see the", "holding", "in gains",
-             "green", "still", "online", "anyone", "in profit")
+             "green", "still", "online", "anyone", "in profit",
+             "free runner")   # 'if any free runners' = the hedge scope
     for i, tok in enumerate(toks):
         if tok in ("when", "if"):
             wc = " ".join(toks[i + 1:])
@@ -3487,8 +3550,21 @@ def exit_command_wins(text):
     buries captions ('ITM +$420 ... Book gains' failed the whole-text
     imperative while 'Book gains' alone passed — the 2026-12-02 msg 4869) —
     then the imperative-verb segments, blocked by any conditional/advice
-    prefix (the recap and 'we should' stay non-exits)."""
+    prefix (the recap and 'we should' stay non-exits).
+
+    Two more contracts (the msg 3553 miss this whole rule exists for):
+    a COMMAND clause that PRECEDES the conditional governs ('Pl book them
+    and we can enter again if it breaks the box' — the book is now, the
+    if-clause is the conditional RE-ENTRY), and an entry ticket that carries
+    sell/buy leg verbs stays an entry ('collect $345, book at 50%' is a
+    take-profit note on a ticket, not an exit command — the clause/segment
+    fallbacks read FRAGMENTS and must not lose the ticket context)."""
     t = text or ""
+    # D144 (user "yep do it"): 'Nth target done' is HIS exit word at target N
+    # (4526/4541/4572) — the event announces the fill and the D138 fast path
+    # binds the scope; it must never die as a narrative recap.
+    if re.search(r"\b\d(?:st|nd|rd|th)\s+target\s+done", t, re.I):
+        return True
     # D239: the sentence split must not cut decimals ('420.00' stays)
     prot = []
     for i, ch in enumerate(t):
@@ -3502,10 +3578,6 @@ def exit_command_wins(text):
         s = (s or "").replace(chr(0), '.')
         if not s.strip():
             continue
-        if _conditional_advice(s):
-            continue
-        if _exit_whole(s):
-            return True
         try:
             from intent_layer import split_clauses
             cs = split_clauses(s)
@@ -3513,8 +3585,29 @@ def exit_command_wins(text):
             cs = []
         _stat = ("closed at", "will close", "closes at", "closing at",
                  "went to", "went all")
-        if len(cs) > 1 and any(_exit_whole(c) for c in cs
-                               if not any(w2 in c.lower() for w2 in _stat)):
+        # sell/buy leg verbs = an ENTRY ticket owns the sentence
+        _ticket = bool(re.search(r"\b(sell|buy)\b", s, re.I))
+        if _conditional_advice(s):
+            # D239: the future-conditional is ADVICE — but a live COMMAND
+            # clause that PRECEDES the conditional governs (msg 3553:
+            # 'Pl book them and we can enter again if it breaks the box').
+            _live = False
+            for c in cs:
+                if _conditional_advice(c):
+                    break          # the conditional governs the rest
+                if any(w2 in c.lower() for w2 in _stat):
+                    continue       # status wording is never a command
+                if not _ticket and _exit_whole(c):
+                    _live = True
+                    break
+            if not _live:
+                continue
+            return True
+        if _exit_whole(s):
+            return True
+        if len(cs) > 1 and not _ticket and any(
+                _exit_whole(c) for c in cs
+                if not any(w2 in c.lower() for w2 in _stat)):
             return True
         verbs = ("book", "take", "trim", "cut", "exit", "close",
                  "cover", "add")
@@ -3545,7 +3638,7 @@ def exit_command_wins(text):
                                            "might", "missed",
                                            "yesterday")):
                     continue
-                if _exit_whole(s[k:]):
+                if not _ticket and _exit_whole(s[k:]):
                     return True
     return False
 
@@ -5633,6 +5726,17 @@ def synth_spread_stop(legs, credit):
     return round(c * (1 + pct), 4)
 
 
+def _late_refusal_gate(_ec_res):
+    """D243: the D198 chase refusal is an IN-SESSION gate. On a shut
+    market the quote is the stale close, not the entry basis — the
+    after-hours call queues at HIS number (the strict fill-or-nothing
+    rest) and the OPEN tape decides (the 4917 re-call class: the call
+    arrived 23:39 ET and the rest queued for the 12/04 session)."""
+    return (market_open_now()
+            and any("late:" in str(_r)
+                    for _r in (_ec_res or {}).get("reasons") or []))
+
+
 def open_multileg_tradier(norm, text, msg_id, st):
     """Execute a 2-4 leg structure (vertical / fly / condor) as ONE atomic
     Tradier multileg order. Park only if placement fails.
@@ -6153,6 +6257,14 @@ def open_multileg_tradier(norm, text, msg_id, st):
         _at = _rec.get("seen_at") or _rec.get("at") or 0
         _asof = us_session_at(time.strftime("%Y-%m-%d %H:%M:%S",
                                             time.localtime(_at)))
+    # D206 (2026-12-04): the same at the multileg door — a date PRINTED on
+    # the image (the ticket's 'C 11/27') is a visible date; seed it so the
+    # no-date park cannot fire and the booked contract is the ticket's,
+    # never the next-Friday guess.
+    if not norm.get("expiry"):
+        _ix = _image_date(norm)
+        if _ix:
+            norm["expiry"] = _ix
     expiry = _signal_expiry(norm.get("expiry"), text, asof=_asof)
     # D151 (2026-11-23): when NEITHER text nor image carries a date, the
     # resolver falls back to next-Friday — a GUESS. TL4567 booked 11/27 this
@@ -6247,7 +6359,8 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # bell = the 0DTE is already over — nothing to buy (msg 4906's calls
     # posted 23:33 ET of their own expiry day). Park with the plain reason.
     try:
-        if exp_d == us_today() and not market_open_now():
+        if (exp_d == us_today() and not market_open_now()
+                and _session_closed_now()):
             _reason = f"expiry {expiry} is today but the session is over"
             park_signal(norm, msg_id, text, _reason)
             _uw_snapshot_on_park(norm.get("instrument")
@@ -6432,8 +6545,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # 9.45 ask and lost on a bounce his cushion survived — refuse. The
     # refusal lives OUTSIDE the advisory try: a conf failure is advisory,
     # the refusal is deliberate.
-    if any("late:" in str(_r)
-           for _r in (_ec_res or {}).get("reasons") or []):
+    if _late_refusal_gate(_ec_res):
         park_signal(norm, msg_id, text,
                     "entry refused: >30% unfavourable gap vs his number "
                     "— the edge is gone (D198)")
@@ -10602,7 +10714,12 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
                                        "we booked", "we took", "we collected",
                                        "made gains", "have booked", "will book",
                                        "going to book"))
-    if _report or not exit_command_wins(text or ""):
+    # the GREEN-WHEN ARM request ('Be ready to book gains ... when you see
+    # them in Green') is a standing instruction — neither a command nor a
+    # claim — and must reach the arm block below (which books nothing red).
+    _arm_req = (act == "exit" and fam == "P" and re.search(
+        r"when (?:you )?see (?:them|it) in green|\bin green\b", text or "", re.I))
+    if _report or (not _arm_req and not exit_command_wins(text or "")):
         push("⚠️ NOT A COMMAND (msg %s) — a report/claim is no exit; "
              "nothing closed (D227)." % msg_id, st)
         ledger_row({**norm, "event": "AMBIG_EXIT", "msg_id": msg_id,
@@ -10715,20 +10832,30 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
         # 2026-12-01 queue of 8). Cancel them at the venue, book zero. The
         # D67 scar (msg 4271's missed ~$3,560) is the accepted cost at the
         # qty-1 ceiling — "a wrong trade is worse than a missed one".
-        for _t in _unfilled:
+        _sweep = _unfilled
+        if not market_open_now():
+            # D243: the after-hours exit is the day's RECAP (msg 4921's
+            # 'Take gains' + the result card swept the queued Friday
+            # re-call rest 15 min after it was placed). The rests are the
+            # standing-order trades queued for the open — a shut-market
+            # exit closes FILLED positions only, never a rest.
+            log(f"exit msg {msg_id}: the recap window (market shut) — "
+                f"{len(_unfilled)} rest(s) kept for the open (D243)")
+            _sweep = []
+        for _t in _sweep:
             _cancel_entry(_t, f"his exit (msg {msg_id}) closed the play — the "
                               f"mirror entry is stale (D209)", st)
-        if _unfilled:
-            log(f"exit msg {msg_id}: {len(_unfilled)} mirror entr(y/ies) "
+        if _sweep:
+            log(f"exit msg {msg_id}: {len(_sweep)} mirror entr(y/ies) "
                 f"cancelled behind the exit (D209)")
         hits = _filled_only
         if not hits:
             push("ℹ️ EXIT/TRIM (msg %s) — nothing FILLED matched; %d mirror "
                  "entr(y/ies) cancelled behind the exit (D209)"
-                 % (msg_id, len(_unfilled)), st)
+                 % (msg_id, len(_sweep)), st)
             ledger_row({**norm, "event": "EXIT", "msg_id": msg_id,
                         "reason": f"exit matched only unfilled entries — "
-                                  f"{len(_unfilled)} mirror(s) cancelled "
+                                  f"{len(_sweep)} mirror(s) cancelled "
                                   f"(D209)", "raw": (text or "")[:80]})
             save_state(st)
             return
