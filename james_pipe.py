@@ -673,6 +673,42 @@ def _anchor_spot(under, legs):
     return S
 
 
+def _stash_exit_mark(t, mk):
+    """D249 (2026-12-05): the decision mark may judge the exit ONLY when it
+    verifies at its own moment — inside the spot-bound band (the intrinsic
+    floor to the spot-implied ceiling). TL4938's stale touch-quote (6.80
+    while the spot said the package was worth <=3) became the tape anchor
+    and wrote -$10 on a winner the fill (+300) proved. An unverifiable
+    mark never stashes: the executed fill judges instead."""
+    try:
+        if mk is None:
+            return
+        mk = float(mk)
+        if mk < 0:
+            return
+        legs = t.get("legs") or []
+        if legs:
+            _sp = _under_quote(_canon_underlying(
+                t.get("opt_underlying") or t.get("instrument") or "")
+                or t.get("instrument"))
+            _sp = float(_sp)
+            _lo = spread_intrinsic(legs, _sp)
+            if _lo is not None and mk < float(_lo) * 0.95:
+                log("D249 mark rejected %s: %g below the intrinsic floor %g"
+                    " - the fill judges" % (t.get("id"), mk, _lo))
+                return
+        _cap = _spot_bound(t)
+        if _cap is not None and mk > float(_cap) * 1.05:
+            log("D249 mark rejected %s: %g above the spot-implied cap %g"
+                " - the fill judges" % (t.get("id"), mk, _cap))
+            return
+        if legs and _cap is None:
+            return          # unverifiable spot -> the mark cannot judge (D235)
+        t["_exit_mark"] = mk
+    except Exception:
+        pass
+
+
 def _spot_bound(t):
     """D216/D217: the real-spot bound on a vertical's mark — anchor_close_cap
     at the D133-band-checked spot, the TV allowance scaled by the DTE (the
@@ -9191,7 +9227,7 @@ def manage_once(st):
                 mk = None
             if mk is not None:
                 t["_prev_mark"] = t.get("_exit_mark")
-                t["_exit_mark"] = mk      # D129: decision mark for fill check
+                _stash_exit_mark(t, mk)  # D249/D129 decision mark
             # D194 (2026-12-01): guard the STOP too — a targets-only trade
             # (stop None: the 4-leg fly TL4802 skipped the synth stop) made
             # `mk >= t["stop"]` crash the WHOLE manage step every cycle.
@@ -9379,7 +9415,7 @@ def manage_once(st):
                      "stop/target skipped this cycle (D176).", st)
                 continue
             t["_prev_mark"] = t.get("_exit_mark")
-            t["_exit_mark"] = mark      # D129: decision mark for fill check
+            _stash_exit_mark(t, mark)  # D249/D129 decision mark
             _f_lv = _f_rsn = _f_side = None
             if t.get("direction") == "long":
                 if t["stop"] and mark <= t["stop"] and not t.get("hold_until_expiry"):
@@ -9471,7 +9507,7 @@ def manage_once(st):
                      "stop/target skipped this cycle (D176).", st)
                 continue
             t["_prev_mark"] = t.get("_exit_mark")
-            t["_exit_mark"] = mark      # D129: decision mark for fill check
+            _stash_exit_mark(t, mark)  # D249/D129 decision mark
             _f_lv = _f_rsn = _f_side = None
             if t["stop"] and mark <= t["stop"]:
                 _f_lv, _f_rsn, _f_side = t["stop"], f"stop hit ({mark:.2f} <= {t['stop']:.2f})", "le"
