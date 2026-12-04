@@ -3203,6 +3203,12 @@ def has_tradeable_content(text):
     """A strike + a premium (e.g. '38C at 1.8') is an entry even without a
     buy/sell verb. Keeps AMKR-style brackets from being over-blocked."""
     t = text or ""
+    # OHLC bar / levels quote ("O 7,415.0 H 7,427.2 L 7,409.4 C 7,424.9") —
+    # the "C" is a CLOSE label, not a Call (2026-12-04 replay bad-order
+    # 4047R: the bar minted a phantom strike and the pipe shorted the index)
+    if re.search(r"\bO\s*[\d,.]+\s*H\s*[\d,.]+\s*L\s*[\d,.]+\s*C\s*[\d,.]+",
+                 t, re.I):
+        return False
     has_strike = bool(re.search(r"\d{2,5}(?:\.\d+)?\s*[CP]\b", t, re.I))
     has_premium = bool(re.search(r"\d+\.\d{1,2}\b", t))
     return has_strike and has_premium
@@ -3399,6 +3405,30 @@ def non_entry_class(text):
     return "narrative"
 
 
+def _conditional_advice(t):
+    """D239: the future-conditional is ADVICE, never an immediate exit —
+    'book gains when it bounces' waits for the bounce (that is a LEVEL, not
+    a command now). The observation/hedge scope stays live: 'when you see
+    7380/7400 in gains, book gains on it' (the 4910 shape), 'Pl book gains
+    if still holding', 'If online book gains'."""
+    low = (t or "").lower()
+    toks = low.replace(",", " ").replace(".", " ").replace(";", " ").split()
+    fut = ("bounce", "hit", "break", "open", "dip", "pull", "rally",
+           "drop", "run", "reach", "come", "turn", "cross", "recover",
+           "test", "fall", "ring", "expire")
+    state = ("you see", "see it", "see the", "holding", "in gains",
+             "green", "still", "online", "anyone", "in profit")
+    for i, tok in enumerate(toks):
+        if tok in ("when", "if"):
+            wc = " ".join(toks[i + 1:])
+            if any(s in wc for s in state):
+                return False      # the observation/hedge scope = live now
+            if any(s in wc for s in ("want", "like", "wish", "prefer")):
+                return True       # 'book gains if you want' = optional advice
+            return any(f in wc for f in fut)
+    return False
+
+
 def _exit_whole(text):
     """EXIT-COMMAND PRECEDENCE (msg 3553 miss: 'Pl book them and we can enter
     again if it breaks the box'). A management COMMAND is the actionable
@@ -3448,55 +3478,76 @@ def _exit_whole(text):
             and not has_tradeable_content(t))
 
 def exit_command_wins(text):
-    """EXIT precedence (D224): the whole-text rule first (the D212
-    imperative + the D196 idiom + the scope guards), then the CLAUSE
-    fallback — the image-merge buries captions ('ITM +$420 ... Book gains'
-    failed the whole-text imperative while 'Book gains' alone passed —
-    the 2026-12-02 msg 4869). Each clause reads alone with the same
-    guards; the imperative-verb segments are tried last, blocked by any
-    conditional/advice prefix (the recap and 'we should' stay non-exits)."""
-    if _exit_whole(text or ""):
-        return True
+    """EXIT precedence (D224/D239): sentences first — a future-conditional
+    sentence ('book gains when it bounces' / 'when it bounces, book gains')
+    is ADVICE and never exits, while a live command sentence in the same
+    message still wins ('Book gains now. When it bounces, add more.'). Per
+    sentence: the whole-text rule first (the D212 imperative + the D196
+    idiom + the scope guards), then the CLAUSE fallback — the image-merge
+    buries captions ('ITM +$420 ... Book gains' failed the whole-text
+    imperative while 'Book gains' alone passed — the 2026-12-02 msg 4869) —
+    then the imperative-verb segments, blocked by any conditional/advice
+    prefix (the recap and 'we should' stay non-exits)."""
     t = text or ""
-    try:
-        from intent_layer import split_clauses
-        cs = split_clauses(t)
-    except Exception:
-        cs = []
-    _stat = ("closed at", "will close", "closes at", "closing at",
-             "went to", "went all")
-    if len(cs) > 1 and any(_exit_whole(c) for c in cs
-                           if not any(w2 in c.lower() for w2 in _stat)):
-        return True
-    verbs = ("book", "take", "trim", "cut", "exit", "close",
-             "cover", "add")
-    low = t.lower()
-    for v in verbs:
-        start = 0
-        while True:
-            k = low.find(v, start)
-            if k < 0:
-                break
-            start = k + 1
-            seg = low[k:]
-            if any(w2 in seg for w2 in ("closed at", "will close",
-                                        "closes at", "closing at",
-                                        "went to", "went all")):
-                continue
-            if any(w2 in low[:k] for w2 in (" when ", "whoever",
-                                           "anyone", "those who", "should",
-                                           "would", "could", "might",
-                                           "missed", "yesterday")):
-                continue
-            if any(w2 in seg for w2 in (" when ", "whoever",
-                                       "anyone", "those who", "should",
-                                       "would", "could", "might",
-                                       "missed", "yesterday")):
-                continue
-            if _exit_whole(t[k:]):
-                return True
+    # D239: the sentence split must not cut decimals ('420.00' stays)
+    prot = []
+    for i, ch in enumerate(t):
+        if (ch == '.' and i > 0 and i + 1 < len(t)
+                and t[i - 1].isdigit() and t[i + 1].isdigit()):
+            prot.append(chr(0))
+        else:
+            prot.append(ch)
+    _sent = re.compile("[.;!?]+|[" + chr(10) + "]+")
+    for s in _sent.split("".join(prot)):
+        s = (s or "").replace(chr(0), '.')
+        if not s.strip():
+            continue
+        if _conditional_advice(s):
+            continue
+        if _exit_whole(s):
+            return True
+        try:
+            from intent_layer import split_clauses
+            cs = split_clauses(s)
+        except Exception:
+            cs = []
+        _stat = ("closed at", "will close", "closes at", "closing at",
+                 "went to", "went all")
+        if len(cs) > 1 and any(_exit_whole(c) for c in cs
+                               if not any(w2 in c.lower() for w2 in _stat)):
+            return True
+        verbs = ("book", "take", "trim", "cut", "exit", "close",
+                 "cover", "add")
+        low = s.lower()
+        for v in verbs:
+            start = 0
+            while True:
+                k = low.find(v, start)
+                if k < 0:
+                    break
+                start = k + 1
+                if k + len(v) < len(low) and low[k + len(v)].isalpha():
+                    continue      # 'booked/booking/books' = the recap form
+                seg = low[k:]
+                if any(w2 in seg for w2 in ("closed at", "will close",
+                                            "closes at", "closing at",
+                                            "went to", "went all")):
+                    continue
+                if any(w2 in low[:k] for w2 in ("whoever",
+                                               "anyone", "those who",
+                                               "should", "would", "could",
+                                               "might", "missed",
+                                               "yesterday")):
+                    continue
+                if any(w2 in seg for w2 in (" when ", "whoever",
+                                           "anyone", "those who",
+                                           "should", "would", "could",
+                                           "might", "missed",
+                                           "yesterday")):
+                    continue
+                if _exit_whole(s[k:]):
+                    return True
     return False
-
 
 
 def _structure_family(text):
@@ -4203,7 +4254,7 @@ def park_signal(norm, msg_id, text, why):
         import trade_card as _tc
         import james_pipe as _self
         _tc.record_card(_self, norm, text, status="PARKED",
-                        reason=reason)
+                        reason=why)
     except Exception:
         pass
     ledger_row({"event": "PARKED", "msg_id": msg_id,

@@ -32,8 +32,9 @@ _SIZE_VERB = re.compile(
 
 # the money claim: '$350 per contract' / 'nearly 4.5K' / '$2,000'
 _MONEY = re.compile(
-    r"\$\s?([\d,]+(?:\.\d+)?)\s*(?:per\s+contract|/\s*contract)?"
-    r"|nearly\s+([\d,.]+)\s*K\b", re.I)
+        r"[$][ ]?([0-9,]+(?:[.][0-9]+)?)\s*(?:per\s+contract|/\s+contract)?",
+        re.I)
+_KBAR = re.compile(r"(?:nearly[ ]+)?([0-9,.]+)[ ]*[kK][+]?", re.I)
 
 # the gains language (the qualitative class, D211)
 _QUAL = re.compile(
@@ -52,10 +53,19 @@ _PCT = re.compile(r"\+?(\d{1,3})\s*%")
 
 
 def split_clauses(text):
-    """His real clause shapes: punctuation, the comma, and ' n '/' and '."""
+    """His real clause shapes: punctuation, the comma, and ' n '/' and '.
+    D239: the sentence-dot must not cut decimals ('4.5K' -> '4'/'5K' lost
+    the claim) — digit.digit is protected through the split."""
+    t = text or ""
+    prot = []
+    for i, ch in enumerate(t):
+        if ch == '.' and i > 0 and i + 1 < len(t)                 and t[i - 1].isdigit() and t[i + 1].isdigit():
+            prot.append(chr(0))
+        else:
+            prot.append(ch)
     out = []
-    for c in _CLAUSE_SPLIT.split(text or ""):
-        c = (c or "").strip()
+    for c in _CLAUSE_SPLIT.split("".join(prot)):
+        c = (c or "").strip().replace(chr(0), '.')
         if c:
             out.append(c)
     return out
@@ -83,6 +93,14 @@ def clause_claims(c):
                 or mo.group(0).lower().find("nearly") >= 0 \
                 or not _ENTRY_CMD.search(c):
             claims.append(f"${val}")
+    if not mo:
+        mk = _KBAR.search(c)
+        if mk and (mk.group(0).endswith("+")
+                   or "nearly" in mk.group(0).lower()
+                   or _REPORT.search(c)
+                   or not _ENTRY_CMD.search(c)):
+            kval = mk.group(1)
+            claims.append(f"+${kval}K" if mk.group(0).endswith("+") else f"${kval}K")
     if not claims and _QUAL.search(c):
         claims.append(f"qualitative: {c[:40]}")
     # D233 (2026-12-04, user "fix this one"): the 'target done' status
