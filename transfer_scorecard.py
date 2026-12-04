@@ -164,6 +164,26 @@ def main(days=7, show_all=False):
         print(f"      (holds at small size until the re-score turns positive)")
     except Exception as e:
         print(f"  FUTURES-PLAN: unavailable ({type(e).__name__})")
+    # D245: the flow-confidence line — the UW feed when keyed (the OPRA
+    # sub), else the LSE window; the reads count from the CONFIDENCE rows.
+    try:
+        import flow_feed
+        src = "uw" if flow_feed._key() else "lse"
+        ag = op = mx = 0
+        for row in csv.reader(open(ROOT / "signals.csv", encoding="utf-8")):
+            if len(row) > 14 and row[1] == "CONFIDENCE":
+                why = row[14] or ""
+                if "flow " in why:
+                    if "agrees" in why:
+                        ag += 1
+                    elif "vs our" in why:
+                        op += 1
+                    elif "flow MIXED" in why:
+                        mx += 1
+        print(f"  FLOW-CONFIDENCE ({src})        : {ag + op + mx} reads"
+              f" — {ag} agree / {op} oppose / {mx} mixed")
+    except Exception as e:
+        print(f"  FLOW-CONFIDENCE: unavailable ({type(e).__name__})")
     print(f"  TAPE-SCOPE verdict          : the unnamed 'book gains' closes "
           f"the GREEN ones only (the study: 19 GREEN vs 8 red)")
     if rows:

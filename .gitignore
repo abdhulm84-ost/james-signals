@@ -1,5 +1,7 @@
 # ── NEVER commit these (credentials / live session) ─────────────────────
 tradier_config.json
+flow_config.json
+flow_budget.json
 bb_config.json
 tiger_openapi_config*.properties
 *.session

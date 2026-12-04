@@ -48,7 +48,18 @@ def _budget_take():
 def flow_side(under, minutes=10):
     """LSE options-flow window -> (side, detail, newest_age_s).
     side = BULLISH / BEARISH / MIXED / "" (unknown). v1 rule: premium in
-    calls vs puts at the 1.5x threshold (tracker's lse_advisory rule)."""
+    calls vs puts at the 1.5x threshold (tracker's lse_advisory rule).
+    D245: the UW flow feed (the OPRA sub) leads when keyed — the ask/bid/mid
+    trade tags beat raw call/put premium; the LSE window is the fallback."""
+    try:
+        import flow_feed
+        s, d, a = flow_feed.flow_side(under, minutes)
+        if s:
+            d = dict(d or {})
+            d["src"] = "uw"
+            return s, d, a
+    except Exception:
+        pass
     try:
         import lse
         from lse_flow import _key
