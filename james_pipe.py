@@ -10496,6 +10496,17 @@ def handle_exit_update(act, norm, msg_id, st, text=""):
         _pst = ("pending_entry", "pending", "pending_open")
         _filled_only = [t for t in hits if str(t.get("status")) not in _pst]
         _unfilled = [t for t in hits if str(t.get("status")) in _pst]
+        # D237 (2026-12-04): the MIRROR = the same structure AND expiry
+        # resting behind a CLOSED play. A rest with different strikes or a
+        # later expiry is a SEPARATE play (the Friday rests TL4877/TL4917
+        # were swept by the today-exits); and with no filled play among the
+        # hits there is no mirror to chase — the rests stay.
+        _closed_keys = {(_legs_sig(t.get("legs")),
+                         str(t.get("expiry") or "")[:10])
+                        for t in _filled_only}
+        _unfilled = [t for t in _unfilled
+                     if (_legs_sig(t.get("legs")),
+                         str(t.get("expiry") or "")[:10]) in _closed_keys]
         # D209 (2026-12-02, the user's option A): his exit closes the PLAY —
         # the mirrors resting behind it are stale (TL4762, TL4767, and the
         # 2026-12-01 queue of 8). Cancel them at the venue, book zero. The
