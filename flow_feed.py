@@ -117,7 +117,9 @@ def flow_recent(ticker, min_premium=0):
     body = uw_get("/api/stock/%s/flow-recent" % ticker,
                   {"min_premium": min_premium} if min_premium else None)
     rows = None
-    if isinstance(body, dict):
+    if isinstance(body, list):
+        rows = body                    # the bare-array response shape
+    elif isinstance(body, dict):
         data = body.get("data")
         if isinstance(data, list):
             rows = data
@@ -166,13 +168,28 @@ def flow_side(under, minutes=10):
                  r.get("type") or "").lower()
         is_call = ct.startswith("c")
         is_put = ct.startswith("p")
+        if not prem and r.get("theo") is not None and r.get("size"):
+            prem = _num(r.get("theo")) * _num(r.get("size")) * 100
+        tags = [str(x).lower() for x in (r.get("tags") or [])]
         side_tag = str(r.get("side") or r.get("trade_side") or
                        r.get("aggressor_side") or "").lower()
+        if "ask_side" in tags:
+            side_tag = "ask"
+        elif "bid_side" in tags:
+            side_tag = "bid"
+        sent = ""
+        if "bullish" in tags:
+            sent = "bullish"
+        elif "bearish" in tags:
+            sent = "bearish"
         if is_call:
             cp += prem
         elif is_put:
             pp += prem
-        if is_call or is_put:
+        if sent:
+            net += prem if sent == "bullish" else -prem
+            tagged += prem
+        elif is_call or is_put:
             if "ask" in side_tag:
                 net += prem if is_call else -prem
                 tagged += prem
@@ -181,7 +198,8 @@ def flow_side(under, minutes=10):
                 tagged += prem
             # 'mid'/empty = the neutral split: no sign weight
         ts = str(r.get("timestamp") or r.get("ts") or r.get("print_ts") or
-                 r.get("created_at") or "")
+                 r.get("created_at") or r.get("nbbo_ask_time") or
+                 r.get("nbbo_bid_time") or "")
         if ts and (newest is None or ts > newest):
             newest = ts
     total = cp + pp
