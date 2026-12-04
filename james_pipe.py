@@ -8672,6 +8672,11 @@ def manage_armed(st):
         if not px:
             continue
         px = float(px)
+        # D252: a plan queued across the weekend waits for ITS session —
+        # the stale off-hours quote must not pre-fire it or trip the chase
+        # guard into retiring it (the Monday queue class).
+        if not market_open_now():
+            continue
         side = None
         if pl.get("up") and px >= pl["up"]:
             side = "long"
@@ -9580,7 +9585,11 @@ def consume_place(st):
         text = job.get("text") or ""
         mid = str(job.get("msg_id") or ("CMD" + str(int(now()))))
         try:
-            if norm.get("option") and not (norm.get("spread") or {}).get("legs"):
+            if norm.get("kind") == "bracket":
+                # D252: the queue lane for the futures-plan brackets (the
+                # map re-arms for the NEXT session from the weekend queue).
+                arm_bracket(norm, mid, text, st)
+            elif norm.get("option") and not (norm.get("spread") or {}).get("legs"):
                 open_option_trade(norm, mid, st, text)
             else:
                 open_multileg_tradier(norm, text, mid, st)
