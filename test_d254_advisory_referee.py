@@ -22,6 +22,7 @@ def check(name, got, want):
     if not ok:
         FAILS.append(name)
 
+REAL_REF = ff.strike_referee
 ec._budget_take = lambda: True
 ff.flow_side = lambda u, m=10: ("", {}, None)
 ff._CACHE.clear()
@@ -52,6 +53,7 @@ check("the read still completes", isinstance(rs, list), True)
 print("D254 — the referee math (the weighted theo average)")
 ff._CACHE.clear()
 ff.flow_side = lambda u, m=10: ("", {}, None)
+ff.strike_referee = REAL_REF
 ff.flow_recent = lambda *a, **k: [
     {"strike": 7305, "option_type": "put", "theo": "5.20",
      "premium": "78000", "executed_at": "2099-01-01T00:00:00Z"},
