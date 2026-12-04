@@ -2194,7 +2194,14 @@ def rebase_levels(t, fill):
     # print 50%+ off the tape), otherwise the fill itself (Alpaca/BB fill at
     # the real NBBO and a better entry is a real edge)
     if t.get("tape_entry") is None:
-        t["tape_entry"] = orig if t.get("card_entry_far") else fill
+        # D253: the tradier sandbox SIMULATES its fills (the venue model) —
+        # for that executor the fill is never the anchor: the ticket proved
+        # TL4931's real entry 6.70 while the book recorded 7.40. The real
+        # venues (Alpaca/BB at the NBBO) keep the fill anchor (a better
+        # fill there is a real edge).
+        _sim_venue = "tradier" in str(t.get("executor") or "")
+        t["tape_entry"] = (orig if (t.get("card_entry_far") or _sim_venue)
+                           else fill)
     t["entry"] = fill
 
 
