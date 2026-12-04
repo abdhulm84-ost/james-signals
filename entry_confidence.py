@@ -246,6 +246,23 @@ def check_entry(norm, text="", under=None, legs=None, tcredit=None,
                                    f"vs his ask")
             except (TypeError, ValueError):
                 pass
+        # ---- D254 (ADVISORY only): the flow referee — what the tape
+        # actually printed at the short strike. It reads beside the gate
+        # decision; it never changes it (the promotion is the user's word
+        # after the week's evidence).
+        try:
+            import flow_feed as _ff
+            _sl = next((l for l in (legs or [])
+                        if str(l.get("action") or "")[:1].lower() == "s"),
+                       (legs[0] if legs else None))
+            if _sl:
+                _rk = _ff.strike_referee(under, float(_sl.get("strike")),
+                                         str(_sl.get("right") or "c"))
+                if _rk:
+                    reasons.append(f"flow-referee: {_rk[1]} print(s) at "
+                                   f"{_rk[0]:g} on the short strike")
+        except Exception:
+            pass
         # ---- 2. quality at the CURRENT price -------------------------------
         try:
             ks = [float(l.get("strike") if isinstance(l, dict)

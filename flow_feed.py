@@ -240,3 +240,41 @@ if __name__ == "__main__":
         raise SystemExit(1)
     print("ticker:", uw_ticker(tk))
     print("flow_side:", flow_side(tk))
+
+
+def strike_referee(ticker, strike, right, minutes=10):
+    """D254 (advisory): what did this contract ACTUALLY print recently?
+    The second opinion on a thin quote — returns (theo, prints) or None.
+    Advisory only: it never gates anything in v1 (the promotion is the
+    user's word after the week's evidence)."""
+    try:
+        rows = flow_recent(uw_ticker(ticker)) or []
+        import datetime as _dt
+        cut = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(minutes=minutes)
+        theos = []
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            try:
+                if abs(float(r.get("strike")) - float(strike)) > 0.01:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            rt = str(r.get("option_type") or "")[:1].lower()
+            if right and rt and rt != str(right)[:1].lower():
+                continue
+            ts = str(r.get("executed_at") or r.get("nbbo_ask_time") or "")
+            if ts:
+                try:
+                    if _dt.datetime.fromisoformat(ts.replace("Z", "+00:00")) < cut:
+                        continue
+                except Exception:
+                    pass
+            v = _num(r.get("theo"))
+            if v:
+                theos.append(v)
+        if not theos:
+            return None
+        return round(sum(theos) / len(theos), 4), len(theos)
+    except Exception:
+        return None
