@@ -4110,6 +4110,11 @@ def _fmt_msg_ts(msg_id, msg_dt=None):
         return ""
 
 
+def _jp_for_card():
+    import sys
+    return sys.modules['james_pipe']
+
+
 def park_signal(norm, msg_id, text, why):
     """Record a real-but-untradeable structure in the parking lot.
     Nothing is dropped: economics go to the CSV, reasoning to the MD."""
@@ -4184,6 +4189,13 @@ def park_signal(norm, msg_id, text, why):
         if new:
             w.writeheader()
         w.writerow({k: row.get(k, "") for k in PARK_COLS})
+    try:
+        import trade_card as _tc
+        import james_pipe as _self
+        _tc.record_card(_self, norm, text, status="PARKED",
+                        reason=reason)
+    except Exception:
+        pass
     ledger_row({"event": "PARKED", "msg_id": msg_id,
                 "instrument": norm.get("instrument"),
                 "direction": norm["direction"], "entry": net,
@@ -6807,6 +6819,13 @@ def open_multileg_tradier(norm, text, msg_id, st):
                             "instrument": under, "order_id": ex.order_id,
                             "reason": t["fill_note"], "raw": (text or "")[:80]})
                 log(f"multileg TRADIER placed+filled: {t['fill_note']}")
+                try:
+                    import trade_card as _tc
+                    import james_pipe as _self
+                    _tc.record_card(_self, {**norm, "msg_id": msg_id},
+                                    text, status="TRADED")
+                except Exception:
+                    pass
                 push(("%sMULTI-LEG FILLED (msg %s): %s @ %s | order %s"
                       + chr(10) + "risk tier: %s")
                      % ("🎲 LOTTO " if is_lotto else "", msg_id, under,
