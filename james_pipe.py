@@ -9192,16 +9192,26 @@ def manage_once(st):
                             _fs = synth_spread_stop(t.get("legs") or [], t.get("entry"))
                             if _fs:
                                 t["stop"] = _fs
+                        # D247: the fill gate said EXIT (the short strike ITM
+                        # vs the real spot / the flow spike) and the cancel
+                        # raced a fill — the thesis broke BEFORE we were in.
+                        # A doomed entry must not get the ride (TL4949: kept
+                        # open at 6.8, rode the crash to the stop, -$360 on
+                        # the tape). Book the real position, then exit it now.
                         t["fill_note"] = (f"fill gate: order already FILLED @ {_f} — "
-                                          f"cancel cannot un-fill; kept open with "
-                                          f"stop {t.get('stop')} (D130)")
+                                          f"cancel cannot un-fill; thesis broke at "
+                                          f"fill, exiting now (D130+D247)")
                         ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
-                        push(f"🛑 FILL GATE (D130) {t['id']}: entry FILLED at the "
-                             f"broker before the cancel landed — keeping the real "
-                             f"position with stop {t.get('stop')} (book mirrors "
-                             f"broker now)", st)
-                        log(f"fill gate: {t['id']} already FILLED @ {_f} — kept open (D130)")
+                        push(f"🛑 FILL GATE (D130+D247) {t['id']}: entry FILLED at "
+                             f"the broker before the cancel landed — the gate "
+                             f"says EXIT; closing the real position now instead "
+                             f"of riding a broken entry.", st)
+                        log(f"fill gate: {t['id']} FILLED @ {_f} — thesis broken, "
+                            f"exiting now (D247)")
                         save_state(st)
+                        close_trade(t, _f,
+                                    "fill gate exit - thesis broke at fill (D247)",
+                                    st)
                         continue
                     if ok_c:
                         t["status"], t["pnl"] = "closed", 0.0
