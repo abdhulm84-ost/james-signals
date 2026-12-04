@@ -38,12 +38,12 @@ _KBAR = re.compile(r"(?:nearly[ ]+)?([0-9,.]+)[ ]*[kK][+]?", re.I)
 
 # the gains language (the qualitative class, D211)
 _QUAL = re.compile(
-    r"\b(?:made|making|won|collected|booked|in|nice|big|good|great)\s+"
+    r"\b(?:made|making|won|winning|collected|collecting|booked|booking|taking|cashed|cashing|in|nice|big|good|great)\s+"
     r"(?:[\w]+\s+){0,2}?(?:gains?|profits?|money)\b", re.I)
 
 # the past/report tense: the claim of a result ('we collected around $750')
-_REPORT = re.compile(r"\b(?:we|they|it|just)?\s*(?:collected|made|won|"
-                     r"booked|cashed|closed)\b", re.I)
+_REPORT = re.compile(r"\b(?:we|they|it|just)?\s*(?:collected|collecting|made|making|won|winning|"
+                     r"booked|booking|taking|cashed|cashing|closed)\b", re.I)
 
 # the entry-credit statement rides in a command ('collect $880 for today')
 _ENTRY_CMD = re.compile(r"\b(?:collect|credit)\b", re.I)
@@ -108,6 +108,12 @@ def clause_claims(c):
     if not claims and re.search(
             r"(?:target|t[p]?\s?[0-9]|tp[0-9])\s*(?:is\s+)?done", c, re.I):
         claims.append(f"target-done: {c[:32]}")
+    # D241: the modal intent (we can book gains ...) is a CLAIM
+    # per the D238 tear-rule — never an exit (the can-guard).
+    if not claims and re.search(
+            r"\b(?:can|could|will|shall)\s+(?:book|take|trim|cut|close|exit)"
+            r"\b[^.;!?]*\bgains?\b", c, re.I):
+        claims.append(f"intent: {c[:36]}")
     return claims
 
 

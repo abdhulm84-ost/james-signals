@@ -200,14 +200,35 @@ def check_entry(norm, text="", under=None, legs=None, tcredit=None,
                         _debt = True
                 slip = ((_m - _h) if _debt else (_h - _m)) / \
                     max(abs(_h), 0.01)
-                if slip > 0.30:
-                    score -= 30
-                    reasons.append(f"late: market {_m:g} vs his {_h:g} "
-                                   f"({slip*100:.0f}% unfavourable)")
-                elif slip > 0.15:
-                    score -= 15
-                    reasons.append(f"drift: {slip*100:.0f}% unfavourable "
-                                   f"vs his number")
+                if slip > 0.15:
+                    # D240: the drift speaks only when the quote VERIFIES it
+                    # — a thin/gappy first read is re-quoted fresh before it
+                    # can tier or refuse (the 4917 phantom: a 28% drift read
+                    # against the real 4.50 market at his call). Unverified
+                    # = warn only; the >30% refusal stays for VERIFIED gaps.
+                    _m2 = None
+                    try:
+                        import james_pipe as _jp2
+                        _jp2._Q_CACHE.clear()
+                        _m2 = _jp2.spread_credit_mid(under, expiry, legs)
+                    except Exception:
+                        _m2 = None
+                    if _m2 is None:
+                        score -= 10
+                        reasons.append(f"drift unverified (thin quote: {_m:g} "
+                                       f"vs re-read none)")
+                    elif abs(float(_m2) - _m) / max(abs(_m), 0.01) > 0.15:
+                        score -= 10
+                        reasons.append(f"drift unverified (thin quote: {_m:g} "
+                                       f"vs re-read {_m2:g})")
+                    elif slip > 0.30:
+                        score -= 30
+                        reasons.append(f"late: market {_m:g} vs his {_h:g} "
+                                       f"({slip*100:.0f}% unfavourable)")
+                    else:
+                        score -= 15
+                        reasons.append(f"drift: {slip*100:.0f}% unfavourable "
+                                       f"vs his number")
                 elif slip > 0.05:
                     score -= 5
                     reasons.append(f"entry gap: {slip*100:.1f}% unfavourable "

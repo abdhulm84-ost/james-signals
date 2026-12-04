@@ -3534,13 +3534,13 @@ def exit_command_wins(text):
                                             "went to", "went all")):
                     continue
                 if any(w2 in low[:k] for w2 in ("whoever",
-                                               "anyone", "those who",
+                                               "anyone", "those who", " we can ", " i can ",
                                                "should", "would", "could",
                                                "might", "missed",
                                                "yesterday")):
                     continue
                 if any(w2 in seg for w2 in (" when ", "whoever",
-                                           "anyone", "those who",
+                                           "anyone", "those who", " we can ", " i can ",
                                            "should", "would", "could",
                                            "might", "missed",
                                            "yesterday")):
@@ -7552,6 +7552,72 @@ def check_fill(t):
         log(f"fill check failed order {t['order_id']}: {type(e).__name__}: {e}")
 
 
+def _verified_entry_fill(t):
+    """D240: the entry quote-verify — the fill speaks only when the quote
+    VERIFIES it (the D235 doctrine on the entry side). A cache-busted
+    re-quote of the trade's OWN contract (the OCC identity) must show the
+    limit fillable TWICE in a row (the D222 persist) — then the fill books
+    AT THE LIMIT (the limit bounds the price; no chase risk). One reading
+    never fills: the 4917 phantom (a 28% 'drift' read against the real
+    4.50 market at his call) is exactly what the persistence refuses."""
+    try:
+        limit = float(t.get("his_credit") or t.get("entry") or 0)
+    except (TypeError, ValueError):
+        return False, None
+    if not limit:
+        return False, None
+    legs = t.get("legs") or []
+    tot = None
+    debt = True
+    if legs:
+        rows = []
+        for leg in legs:
+            try:
+                if isinstance(leg, dict):
+                    k = float(leg.get("strike"))
+                    r = str(leg.get("right") or "c")[:1]
+                    a = str(leg.get("action") or "b")[:1]
+                else:
+                    k = float(leg[0])
+                    r = str(leg[1])[:1]
+                    a = str(leg[2])[:1]
+            except Exception:
+                return False, None
+            rows.append((k, r, a))
+        for k, r, a in rows:
+            occ = _occ_key(t, (k, r, a))
+            if not occ:
+                return False, None
+            q = opt_quote(occ, ttl=0)          # fresh — never the cache
+            if q is None:
+                return False, None
+            tot = (tot or 0.0) + (q if a == "s" else -q)
+        if len(rows) == 1:
+            debt = rows[0][2] != "s"
+        else:
+            try:
+                debt = bool(_legs_are_debit(rows))
+            except Exception:
+                debt = True
+    elif t.get("opt_id"):
+        q = opt_quote(t.get("opt_id"), ttl=0)
+        if q is None:
+            return False, None
+        tot = -q                               # the single lane = always a BUY
+    else:
+        return False, None
+    try:
+        fillable = (float(tot) >= limit) if not debt else (-float(tot) <= limit)
+    except (TypeError, ValueError):
+        return False, None
+    was = t.get("_entry_quote_prev")
+    t["_entry_quote_prev"] = round(float(tot), 2)
+    if not fillable or was is None:
+        return False, None                     # the D222 persist: cross twice
+    was_ok = (float(was) >= limit) if not debt else (-float(was) <= limit)
+    return (True, round(limit, 2)) if was_ok else (False, None)
+
+
 def _cancel_entry(t, why, st):
     """D209 (2026-12-02): cancel a RESTING entry at the venue and book it
     zero (the TL4762 outcome). The D173 verify: a raced fill keeps the
@@ -7649,6 +7715,21 @@ def close_trade(t, exit_price, reason, st):
             push(f"🚪 {t['id']} closed before fill — entry cancelled", st)
             log(f"{t['id']} exit on unfilled entry ({ok_c})")
             save_state(st)
+            return
+        if t.get("_venue_free"):
+            # D240: a verified-cross fill has no venue position behind it (the
+            # sandbox sim left the entry unfilled) — book the simulated close
+            # at the decision mark (the shorts-lane pattern), never a naked
+            # venue order against nothing.
+            _mk = t.get("_exit_mark") or exit_price
+            try:
+                _mk = float(_mk)
+            except (TypeError, ValueError):
+                _mk = None
+            if _mk is None:
+                t["fill_note"] = "venue-free close: no mark yet — waiting"
+                return
+            book_tradier_close(t, _mk, st)
             return
         _cq = t.pop("close_qty", None) or t.get("qty") or 1
         # D135+D137 (2026-11-21): a MARKET multileg close legged in Friday's
@@ -8670,6 +8751,53 @@ def manage_once(st):
                     continue
             else:
                 check_fill(t)
+                # D240: the tape-verified cross at our limit — the sandbox
+                # venue sim leaves thin spreads unfilled while the verified
+                # quote says a real fill would have happened. Book at the
+                # LIMIT (the limit bounds the price; no chase risk).
+                if t["status"] == "pending" and market_open_now():
+                    _d240_ok, _d240_px = _verified_entry_fill(t)
+                    if _d240_ok:
+                        if t.get("order_id"):
+                            try:
+                                if t.get("executor") == "tradier":
+                                    _TRADIER().cancel(t.get("order_id"))
+                                else:
+                                    _c3, _tr3, _ = tiger()
+                                    if _tr3:
+                                        _tr3.cancel_order(id=t["order_id"])
+                            except Exception as e:
+                                log(f"D240 venue cancel {t.get('order_id')}: {e}")
+                            try:
+                                _sa, _fa = _tradier_close_status(t.get("order_id"))
+                            except Exception:
+                                _sa, _fa = None, None
+                            if _sa and "FILL" in str(_sa).upper() and _fa:
+                                t["status"] = "open_tradier"
+                                _sig2 = t.get("entry")
+                                rebase_levels(t, _fa)
+                                t["fill_note"] = (f"entry filled on recheck "
+                                                  f"@ {_fa} (raced D240)")
+                                _warn_entry_fill(t, _fa, _sig2, st)
+                                ledger_row({**t, "event": "ORDER",
+                                           "reason": t["fill_note"]})
+                                save_state(st)
+                                continue
+                        _sig3 = t.get("entry")
+                        t["_venue_free"] = True
+                        t["status"] = ("open_tradier"
+                                       if t.get("executor") == "tradier"
+                                       else "open_opt")
+                        rebase_levels(t, _d240_px)
+                        t["fill_note"] = (f"entry filled on verified cross "
+                                          f"@ {_d240_px} (D240 — the limit "
+                                          f"bounds it; venue sim left it "
+                                          f"unfilled)")
+                        _warn_entry_fill(t, _d240_px, _sig3, st)
+                        ledger_row({**t, "event": "ORDER",
+                                   "reason": t["fill_note"]})
+                        save_state(st)
+                        continue
             if t["status"] == "pending":
                 if not market_open_now():
                     if not t.get("_queue_logged"):
