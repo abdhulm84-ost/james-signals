@@ -505,6 +505,63 @@ def _mins_to_bell():
         return 999.0
 
 
+def _d248_class(expiry, legs, stated_stop=False):
+    """D248 (2026-12-05): James's hold-to-level class — the unstated-stop
+    0DTE credit ('collect $N for today'). His exits for it are the level,
+    the bell, or his words; he never states a premium stop. A synthesized
+    mark-stop on this class is the wrong-trade engine (TL4949: the mark
+    whipsaw stopped a winner he held to +$5,400). True = the class."""
+    try:
+        if stated_stop:
+            return False
+        if str(expiry or "")[:10] != us_session_for_today().isoformat()[:10]:
+            return False
+        if not legs or _legs_are_debit(legs):
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def _d248_shorts_broken(t):
+    """D248: True when the REAL spot is beyond a short strike right now —
+    the thesis break. Only a plausible print counts (a bad print holds);
+    the PERSISTENCE timer lives in the manage loop (the wick never exits)."""
+    try:
+        legs = t.get("legs") or []
+        shorts = []
+        for l in legs:
+            try:
+                if isinstance(l, dict):
+                    k = float(l.get("strike"))
+                    r = str(l.get("right") or "c").lower()[:1]
+                    a = str(l.get("action") or "b").lower()[:1]
+                else:
+                    k = float(l[0])
+                    r = str(l[1] or "c").lower()[:1]
+                    a = str(l[2] or "b").lower()[:1]
+            except Exception:
+                continue
+            if a == "s":
+                shorts.append((k, r))
+        if not shorts:
+            return False
+        spot = _under_quote(_canon_underlying(
+            t.get("opt_underlying") or t.get("instrument") or "")
+            or t.get("instrument"))
+        spot = float(spot)
+        if not bad_print_spot(spot, [k for k, _ in shorts]):
+            return False
+        for k, r in shorts:
+            if r == "c" and spot >= k:
+                return True
+            if r == "p" and spot <= k:
+                return True
+        return False
+    except Exception:
+        return False
+
+
 def _expiry_anchor_hold(t):
     """D197 (2026-12-01): the EXPIRY ANCHOR — True when the mark-stop must
     stand down. A 0DTE CREDIT spread whose short strikes are ALL still OTM
@@ -6974,6 +7031,14 @@ def open_multileg_tradier(norm, text, msg_id, st):
             # convention as the single-leg path (1.4x credit), so the manage
             # loop's stop block actually runs instead of being skipped.
             _ml_stop = synth_spread_stop(_ml_legs, rec.credit)
+            # D248: the hold-to-level class gets NO synthesized stop —
+            # the real-spot persistent break / his words / the level / the
+            # bell are the exits (the mark-stop is the wrong-trade engine).
+            _d248 = _d248_class(expiry, _ml_legs,
+                                stated_stop=bool(norm.get("_levels_stated")
+                                                 or norm.get("stop")))
+            if _d248:
+                _ml_stop = None
             st.setdefault("open", {})[tid] = {
                 "id": tid, "msg_id": msg_id, "instrument": under,
                 "direction": dirn, "entry": rec.credit, "qty": qty,
@@ -6987,6 +7052,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
                 "exit_price": None, "exit_ts": None,
                 "targets": list(norm.get("targets") or []),
                 "stop": _ml_stop,
+                "_d248_hold": True if _d248 else None,
                 "confidence": norm.get("confidence"), "horizon": norm.get("horizon"),
                 "rationale": norm.get("rationale"), "symbol": under, "bb_ticket": None}
             if _ml_stop:
@@ -9114,7 +9180,7 @@ def manage_once(st):
                             f"(msg {t['exit_target']['msg']})", st)
                 continue
         if t["status"] == "open_tradier" and t.get("legs") and (
-                t.get("stop") or t.get("targets")):
+                t.get("stop") or t.get("targets") or t.get("_d248_hold")):
             # spread stop: the mark is the DEBIT TO CLOSE (buy back the short leg,
             # sell the long one), so a loss shows as a bigger debit
             mk = spread_mark(t)
@@ -9141,7 +9207,7 @@ def manage_once(st):
                 log(f"D197 anchor {t['id']}: stop stood down — the short "
                     f"strike is OTM vs the real spot (0DTE, thesis intact)")
             if mk is not None and t.get("stop") is not None \
-                    and mk >= t["stop"] and not _anchor_hold:
+                    and mk >= t["stop"] and not _anchor_hold and not t.get("_d248_hold"):
                 _ok, _why = mark_fire_ok(t, mk, lambda: spread_mark(t))
                 if not _ok:
                     log(_why)
@@ -9149,6 +9215,22 @@ def manage_once(st):
                 close_trade(t, t["stop"],
                             f"stop hit ({mk:.2f} >= {t['stop']:.2f})", st)
                 continue
+            # D248: the class's ONLY stop — the real spot broke a short
+            # strike and STAYED. The wick never exits (TL4949 died to a
+            # one-tick mark whipsaw James held through to +$5,400).
+            if t.get("_d248_hold"):
+                if _d248_shorts_broken(t):
+                    if not t.get("_brk_since"):
+                        t["_brk_since"] = time.time()
+                    elif (time.time() - float(t["_brk_since"])
+                          >= float(CFG.get("d248_break_minutes", 10)) * 60):
+                        _mk8 = mk if mk is not None else t.get("entry") or 0
+                        close_trade(t, _mk8,
+                                    "real spot broke the short strike "
+                                    "persistently (D248)", st)
+                        continue
+                else:
+                    t["_brk_since"] = None
             if t.get("targets"):
                 _tg = float(t["targets"][0])
                 if mk is not None and mk <= _tg:
