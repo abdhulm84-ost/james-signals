@@ -84,3 +84,18 @@ Field rules:
 The orchestrator rejects any response it cannot parse as this JSON, so malformed
 output = dropped signal. Precision beats completeness: `null` levels are fine and
 the pipeline fills in a default stop.
+
+## Intent labels — the meaning, not the words (D238, 2026-12-04)
+When you tag the message intent, the gains-words are NOT the meaning:
+- **EXIT** — the imperative command to close a position: "Book gains",
+  "Pl book gains", "Take gains", "trim 80%", "close 7410/7425".
+- **CLAIM** — the report of results (NEVER an exit): "50% + on SPX Bear
+  calls", "100% on all bear calls", "1st target done", "52 out of 55 made
+  gains", "20K+", "Nearly 80% on both". The words 'gains/%/done' belong to
+  the claim even when a verb sits nearby.
+- **ENTRY** — the structure to open: "Sell X n Buy Y n collect $N for D".
+- **STATUS / PREDICTION** — the market talk, no trade: "SPX will close at
+  7410", "we are still holding", "it will make 100%", "25 points drop".
+When torn between CLAIM and EXIT: label the CLAIM. The exit gates verify
+the text anyway — a wrong exit label is noise, a wrong claim label is a
+lost scorecard row.

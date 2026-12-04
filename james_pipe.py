@@ -2319,6 +2319,16 @@ def open_option_trade(card, msg_id, st, text=None):
         log(f"opt: expiry {expiry} already past — ledger-only")
         save_state(st)
         return
+    try:
+        if exp_d == us_today() and not market_open_now():
+            ledger_row({**(card or {}), "event": "EXPIRY_GUESS", "msg_id": msg_id,
+                        "reason": f"expiry {expiry} is today but the session "
+                                  f"is over (D238)",
+                        "raw": (text or card.get("rationale") or "")[:80]})
+            save_state(st)
+            return
+    except Exception:
+        pass
     _ts = text_single_opt(text, underlying)
     if _ts:
         if abs(_ts[0] - float(o.get("strike") or 0)) > 1e-6:
@@ -6182,6 +6192,20 @@ def open_multileg_tradier(norm, text, msg_id, st):
                              or "", msg_id, _reason)
         save_state(st)
         return
+    # D238 (2026-12-04, user "yes please"): 'for today' arriving after the
+    # bell = the 0DTE is already over — nothing to buy (msg 4906's calls
+    # posted 23:33 ET of their own expiry day). Park with the plain reason.
+    try:
+        if exp_d == us_today() and not market_open_now():
+            _reason = f"expiry {expiry} is today but the session is over"
+            park_signal(norm, msg_id, text, _reason)
+            _uw_snapshot_on_park(norm.get("instrument")
+                                 or norm.get("_underlying") or "",
+                                 msg_id, _reason)
+            save_state(st)
+            return
+    except Exception:
+        pass
     _floor = credit_floor(text)
     if _floor:
         tcredit = _floor          # sell limit is the conservative basis
