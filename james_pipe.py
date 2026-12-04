@@ -1935,17 +1935,14 @@ def spread_mark(t):
 # Option underlyings Tiger paper actually accepts (verified 2026-10-27):
 # SPXW = SPX weekly index options OK; SPX monthly and NDX/NDXW are rejected
 # by the account. None = unsupported -> ledger-only, never a guessed proxy.
-OPT_UNDERLYING_MAP = {
-    # index option roots Tradier actually supports (verified via /markets/lookup):
-    # SPXW (weekly), RUTW, NDX. NDXW does not exist -> use NDX.
-    "SPX": "SPXW", "SPXW": "SPXW", "SPX500": "SPXW", "S&P500": "SPXW",
-    "S&P": "SPXW", "ES": "SPXW", "SPXW500": "SPXW",
-    "RUT": "RUTW", "RUTW": "RUTW", "RUSSELL": "RUTW", "RUSSELL2000": "RUTW",
-    "RTY": "RUTW",
-    "NDX": "NDX", "NDXW": "NDX", "NDX100": "NDX", "NAS100": "NDX",
-    "NASDAQ": "NDX", "USTEC": "NDX",
-    "SPY": "SPY", "QQQ": "QQQ",
-}
+# DERIVED from ticker_taxonomy.INDEX_ROOTS (the canonical ticker home — the
+# drift guard's rule: no second copy of a ticker map, 2026-12-04): the index
+# bucket -> the Tradier option ROOT (verified via /markets/lookup: SPXW
+# weekly, RUTW, NDX; NDXW does not exist -> use NDX).
+from ticker_taxonomy import INDEX_ROOTS as _IDX_ROOTS
+_OPT_ROOT = {"SPX": "SPXW", "RUT": "RUTW", "NDX": "NDX"}
+OPT_UNDERLYING_MAP = {k: _OPT_ROOT.get(v, k) for k, v in _IDX_ROOTS.items()}
+OPT_UNDERLYING_MAP.update({"SPY": "SPY", "QQQ": "QQQ"})
 
 
 def opt_underlying(raw):
@@ -2707,7 +2704,20 @@ def _tradier_close_status(oid):
 def book_tradier_close(t, fill_px, st):
     """Book a Tradier close at the REAL fill (abs net). Short strips pay a debit
     to close, long strips receive a credit — direction carries the PnL sign.
-    A close_qty below the position size books a TRIM and keeps the rest open."""
+    A close_qty below the position size books a TRIM and keeps the rest open.
+    D246: a fill diverging >30% from the decision mark is not a real price
+    (TL4949: mark 10.40 -> fill 4.10 (61%) — one of the two is fiction).
+    Book at the DECISION MARK and let the D129 flag name the gift fill —
+    a simulated gift can never inflate the P&L again."""
+    _raw_fill = fill_px
+    try:
+        _mk0 = t.get("_exit_mark")
+        if _mk0 and fill_px:
+            _mk0, _fp = float(_mk0), float(fill_px)
+            if _mk0 > 0 and _fp > 0 and abs(_fp - _mk0) / _mk0 > 0.30:
+                fill_px = _mk0
+    except (TypeError, ValueError):
+        pass
     stock = t.get("executor") == "tradier_stock"
     mult = 1 if t.get("direction") == "long" else -1
     per = 1 if stock else 100
@@ -2741,7 +2751,7 @@ def book_tradier_close(t, fill_px, st):
         # D128: async Tradier closes never wrote lifecycle rows
         _lc_finish(t, "TRIM", t["fill_note"])
         # D129: fill vs the mark the exit decision was made on
-        _check_exit_diverge(t, fill_px, "tradier trim", st)
+        _check_exit_diverge(t, _raw_fill, "tradier trim", st)
         push(f"✂️ TRIMMED {t['instrument']} by {size} @ {fill_px:.2f} — "
              f"{t['qty']} remain (PnL {t['pnl']})", st)
         save_state(st)
@@ -2755,7 +2765,7 @@ def book_tradier_close(t, fill_px, st):
     # closes all landed here) — closes could never appear in a lifecycle story
     _lc_finish(t, "EXIT", f"{t['fill_note']} | PnL {t.get('pnl')}")
     # D129: fill vs the mark the exit decision was made on
-    _check_exit_diverge(t, fill_px, "tradier close", st)
+    _check_exit_diverge(t, _raw_fill, "tradier close", st)
     arrow = "🎯" if t["pnl"] and t["pnl"] > 0 else "🚪"
     entry_s = f"{t['entry']:.2f}" if t.get("entry") is not None else "?"
     pnl_s = f"${t['pnl']:+.2f}" if t.get("pnl") is not None else "n/a (entry unparsed)"
@@ -3227,6 +3237,41 @@ def _combine_pending(legs_raw, expiry, under, st, hit_tid, my_entry):
         return None
 
 
+def econ_direction(norm, text, tcredit=None):
+    """DIRECTION FROM ECONOMICS (the order-path contract, extracted
+    2026-12-04): a 'collect'/credit message or a credit-geometry card is
+    SHORT premium — never the brain's label. Used by the order path AND the
+    record-only paths (PREDICTIVE/no-command rows) so every ledger row
+    carries the true direction (the 3284 direction contract)."""
+    sp = (norm or {}).get("spread") or {}
+    legs = sp.get("legs") or []
+    if not legs:
+        return (norm or {}).get("direction") or "long"
+    is_debit = bool(re.search(r"\bdebit\b", text or "", re.I))
+    econ_text = bool(re.search(r"\bcollect|credit\b", text or "", re.I))
+    if (not econ_text and not is_debit and len(legs) == 2
+            and len({str(l.get("right")) for l in legs}) == 1):
+        # card-only spread (no credit word — msg 3284): the PHYSICAL
+        # geometry decides. calls sell<buy and puts sell>buy are CREDITS.
+        try:
+            _s = [float(l["strike"]) for l in legs
+                  if str(l.get("action")) == "sell"]
+            _b = [float(l["strike"]) for l in legs
+                  if str(l.get("action")) == "buy"]
+            if _s and _b:
+                _call = str(legs[0].get("right")).startswith("c")
+                is_debit = (_s[0] > _b[0]) if _call else (_s[0] < _b[0])
+        except (KeyError, TypeError, ValueError):
+            pass
+    if is_debit:
+        return "long"
+    if (tcredit or (norm or {}).get("entry")
+            or re.search(r"\bcollect\w*\b", text or "", re.I)
+            or any(str(l.get("action")) == "sell" for l in legs)):
+        return "short"
+    return (norm or {}).get("direction") or "long"
+
+
 def has_tradeable_content(text):
     """A strike + a premium (e.g. '38C at 1.8') is an entry even without a
     buy/sell verb. Keeps AMKR-style brackets from being over-blocked."""
@@ -3333,19 +3378,12 @@ def compound_entry_plan(text):
 # real instruction came next ('trim 80%', 4497) — but the bare-% rule closed the
 # whole position on the status. Only a message carrying one of these verbs may
 # command a close; a bare '<n>% on <family>' becomes a lifecycle COMMENT instead.
-# Every genuine command form ('trim 80%', 'book gains', 'take gains', 'cut 80%',
-# 'close it', 'cover') contains one of these, so tightening never drops a real
-# instruction — it only stops us acting on an observation.
-# D196 (2026-12-01): 'covered YOUR FEE' is an idiom, not a cover command —
-# msg 4781's "Covered your monthly fee or more with 2 contracts" rode the
-# cover verb into the exit engine. The cover branch carries a negative
-# lookahead for the fee/cost idiom; a real "covered at 5.5" still fires.
-ACTION_VERB = re.compile(
-    r"\b(trim|cut|book(?:ed|ing)?|close(?:s|d|ing)?|"
-    r"cover(?:ed|ing)?(?!\s+(?:your|my|our|his|her|their|the)\s+"
-    r"(?:monthly\s+|annual\s+|yearly\s+)?"
-    r"(?:fee|fees|cost|costs|subscription|membership|bill))|"
-    r"tak(?:e|ing)|took|reduce(?:d|s)?|exit(?:s|ed|ing)?)\b", re.I)
+# D196: 'covered YOUR FEE' is an idiom, not a cover command (4781).
+# D67: 'cancel' is an explicit command (the unfilled-entry cancel).
+# ONE definition lives in signal_intent (D126: the pipe DELEGATES — a shadow
+# copy drifted twice: this file's copy missed 'cancel', signal_intent's missed
+# the fee idiom; 2026-12-04 merge + delegation).
+from signal_intent import ACTION_VERB  # noqa: F401  (canonical home)
 
 
 # D159 (2026-11-25): 'for today' / 'for tomorrow' ARE date statements — the
@@ -3486,8 +3524,11 @@ def _conditional_advice(t):
             wc = " ".join(toks[i + 1:])
             if any(s in wc for s in state):
                 return False      # the observation/hedge scope = live now
-            if any(s in wc for s in ("want", "like", "wish", "prefer")):
+            if any(s in wc for s in ("want", "like", "wish", "prefer",
+                                     "you can")):
                 return True       # 'book gains if you want' = optional advice
+                # ('only if you can close them overnight' = guidance, not a
+                # command — the 4501 class; 2026-12-04 fix)
             return any(f in wc for f in fut)
     return False
 
@@ -3530,7 +3571,8 @@ def _exit_whole(text):
         ACTION_VERB.search(t))
     mgmt = (non_entry_class(t) in ("exit", "trim")
             or pct_struct
-            or ((bool(re.search(r"\b(book|trim|cut|tak(?:e|ing)\s+"
+            or ((bool(re.search(r"\b(book|trim|cut|cancell?(?:ed|ing)?|"
+                               r"tak(?:e|ing)\s+"
                                r"(?:gains?|profits?|out|\d{1,3}\s*%))\b", t, re.I))
                  or bool(re.search(r"(?<!'s )\bclos(?:e|es|ed|ing)\b(?!\s+to\b)", t, re.I)))
                 # 'close TO 177.5' is proximity, not a command (QCOM/TXN premarket
@@ -6695,29 +6737,11 @@ def open_multileg_tradier(norm, text, msg_id, st):
         park_signal(norm, msg_id, text, "no parseable legs")
         save_state(st)
         return
-    # DIRECTION FROM ECONOMICS: a "collect" message is a CREDIT spread = short
-    # premium (PnL at close = (entry - fill) x 100 x qty). The brain's direction
-    # label flip-flops and booked "long" credit spreads with an inverted P&L sign.
-    is_debit = bool(re.search(r"\bdebit\b", text or "", re.I))
-    _econ_legs = legs_raw
-    _econ_text = bool(re.search(r"\bcollect|credit\b", text or "", re.I))
-    if (not _econ_text and not is_debit and len(_econ_legs) == 2
-            and len({str(l.get("right")) for l in _econ_legs}) == 1):
-        # a card-only spread (no credit word, no strikes in the text — msg 3284)
-        # still has physical geometry: calls sell<buy and puts sell>buy are
-        # CREDITS. Decide on that, never on the brain's label.
-        try:
-            _s = [float(l["strike"]) for l in _econ_legs if str(l.get("action")) == "sell"]
-            _b = [float(l["strike"]) for l in _econ_legs if str(l.get("action")) == "buy"]
-            if _s and _b:
-                _call = str(_econ_legs[0].get("right")).startswith("c")
-                is_debit = (_s[0] > _b[0]) if _call else (_s[0] < _b[0])
-        except (KeyError, TypeError, ValueError):
-            pass
-    dirn = ("long" if is_debit else
-            "short" if (tcredit or re.search(r"\bcollect\w*\b", text or "", re.I)
-                        or any(getattr(l, "action", None) == "sell" for l in legs))
-            else norm.get("direction", "long"))
+    # DIRECTION FROM ECONOMICS (one home — econ_direction): a "collect"
+    # message is a CREDIT spread = short premium (PnL at close = (entry -
+    # fill) x 100 x qty). The brain's direction label flip-flops and booked
+    # "long" credit spreads with an inverted P&L sign.
+    dirn = econ_direction(norm, text, tcredit)
     rec = _R(msg_id=msg_id, ts=now(), cls=_M.FLY if len(legs) >= 4 else _M.VERTICAL,
              action=_A.ENTRY, raw=(text or "")[:200], underlying=under,
              legs=legs, credit=tcredit or norm.get("entry") or sp.get("net"), qty=qty,
@@ -10263,6 +10287,9 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
             or predictive_entry(text)
             or not (entry_language(text) or has_tradeable_content(text)
                     or text_struct(text)[0] or _ticket_open or _sp_unv)):
+        # the record-only paths carry the ECONOMICS direction too (the 3284
+        # contract: credit geometry beats the brain label, on every row)
+        norm["direction"] = econ_direction(norm, text)
         cls = non_entry_class(text)
         ledger_row({"event": cls.upper(), "msg_id": msg_id,
                     "instrument": norm.get("instrument"),

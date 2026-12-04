@@ -7,6 +7,7 @@ NEVER blocks a trade (no key / no network -> ("", {}, None)).
 
 Run: python test_d245_flow_feed.py   (exit 0 = green)
 """
+import datetime
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import entry_confidence as ec       # noqa: E402
@@ -41,8 +42,10 @@ check("no key: unknown side", ff.flow_side("SPX500"), ("", {}, None))
 
 print("D245 — the ask/bid/mid tagged read")
 use_key("k")
+_fresh = datetime.datetime.now(datetime.timezone.utc).strftime(
+    "%Y-%m-%dT%H:%M:%SZ")
 use_rows([{"premium": "50000", "option_type": "call", "side": "ask",
-           "timestamp": "2026-12-04T14:00:00Z"}])
+           "timestamp": _fresh}])
 s, d, a = ff.flow_side("SPXW")
 check("call@ask = BULLISH", s, "BULLISH")
 check("the detail carries the source", d.get("src"), "uw")
@@ -65,7 +68,6 @@ use_rows([{"premium": "50000", "option_type": "call"},
 check("50/48 inside the threshold = MIXED", ff.flow_side("SPY")[0], "MIXED")
 
 print("D245 — the minutes window (the read layer filters the fetch)")
-import datetime
 fresh = datetime.datetime.now(datetime.timezone.utc).strftime(
     "%Y-%m-%dT%H:%M:%SZ")
 use_rows([{"premium": "100000", "option_type": "call",
