@@ -263,6 +263,27 @@ def check_entry(norm, text="", under=None, legs=None, tcredit=None,
                                    f"{_rk[0]:g} on the short strike")
         except Exception:
             pass
+        # ---- D256 (ADVISORY only): the TerraShade level note — walls,
+        # the gamma flip, the King node, the expiry's expected move. The
+        # free Vexity substitute. It reads beside the gate decision; it
+        # never changes it (promotion is the user's word after the
+        # Wednesday review).
+        try:
+            import terrashade_feed as _ts
+            _sl2 = next((l for l in (legs or [])
+                         if str(l.get("action") or "")[:1].lower() == "s"),
+                        (legs[0] if legs else None))
+            _ks = None
+            if _sl2:
+                try:
+                    _ks = float(_sl2.get("strike"))
+                except (TypeError, ValueError):
+                    _ks = None
+            _nt = _ts.note(under, expiry, _ks)
+            if _nt:
+                reasons.append(_nt)
+        except Exception:
+            pass
         # ---- 2. quality at the CURRENT price -------------------------------
         try:
             ks = [float(l.get("strike") if isinstance(l, dict)
