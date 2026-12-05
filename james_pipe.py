@@ -4139,8 +4139,12 @@ def _merge_img_into_card(card, fields):
     # expiry: BOTH paths need it — single options read option.expiry, SPREADS
     # read card-level expiry (msg 3562: text has no date, screenshot is 0DTE;
     # without this the multileg resolver falls back to next Friday).
-    if fields.get("expiry") and not card.get("expiry"):
-        card["expiry"] = fields["expiry"]
+    if fields.get("expiry"):
+        # D255: the ticket image is the ground truth for his date typos —
+        # keep it BESIDE the text parse (the typo date used to block it).
+        card["img_expiry"] = str(fields["expiry"])
+        if not card.get("expiry"):
+            card["expiry"] = fields["expiry"]
     if fields.get("expiry") and not card.get("option_expiry"):
         if isinstance(card.get("option"), dict):
             card["option"]["expiry"] = fields["expiry"]
@@ -5714,6 +5718,26 @@ def _add_language(text):
     return bool(ADD_LANG.search(text or ""))
 
 
+def _image_expiry_wait(norm, timeout=None):
+    """D255: the ticket date, with the bounded wait for the async vision
+    fields (the D188 lesson: the merge lands after judgment). Returns the
+    ISO date or None — the caller falls back to the snap then the park."""
+    if not (norm.get("_has_photo") or norm.get("img_strikes")
+            or norm.get("img_legs") or norm.get("message_on_image")
+            or norm.get("img_expiry")):
+        return None
+    if norm.get("img_expiry"):
+        return str(norm["img_expiry"])[:10]
+    import time as _t
+    _end = _t.time() + float(CFG.get("img_enrich_timeout", 30))
+    while _t.time() < _end:
+        v = norm.get("img_expiry")
+        if v:
+            return str(v)[:10]
+        _t.sleep(0.5)
+    return None
+
+
 def _snap_typo_date(text):
     """D229 (2026-12-04, user: the typo-corrector): his MONTH typos snap
     to the session the DAY names. 'for 11/3' posted on Dec 3 = the day 3
@@ -6428,31 +6452,47 @@ def open_multileg_tradier(norm, text, msg_id, st):
                               f"the in-session context (D221)",
                     "raw": (text or "")[:80]})
     if expiry and _expiry_far(expiry):
-        _snap = _snap_typo_date(text)
-        if _snap:
-            push("🔧 DATE SNAPPED (msg %s) — '%s' is a month typo; the day "
-                 "names %s (D229)." % (msg_id, str(expiry)[:10], _snap), st)
-            ledger_row({**norm, "event": "EXPIRY_SNAP", "msg_id": msg_id,
-                        "reason": f"month typo {str(expiry)[:10]} -> {_snap} "
-                                  f"(the day names it, D229)",
+        # D255: the correction order — his own TICKET image first (the
+        # fields land async: the bounded window, the D188 pattern), the
+        # day-of-month snap second, the park third.
+        _imgx = _image_expiry_wait(norm)
+        if _imgx:
+            push("🔧 DATE FROM TICKET (msg %s) — '%s' is a typo; his ticket "
+                 "reads %s (D255)." % (msg_id, str(expiry)[:10], _imgx), st)
+            ledger_row({**norm, "event": "EXPIRY_TICKET", "msg_id": msg_id,
+                        "reason": f"typo date {str(expiry)[:10]} -> {_imgx} "
+                                  f"(the ticket image wins, D255)",
                         "raw": (text or "")[:80]})
-            expiry = _snap
+            expiry = _imgx
             norm["expiry"] = expiry
             norm["expiry_guessed"] = False
-        else:
-            park_signal(norm, msg_id, text,
-                    f"expiry {str(expiry)[:10]} is beyond the "
-                    f"{CFG.get('max_expiry_days', 45)}-day horizon — the "
-                    f"wrong-contract risk (D228); parked")
-            push("🛑 FAR EXPIRY (msg %s) — %s is months out; his calls are "
-                 "0DTE-2wk. Parked as the wrong-contract risk (D228)."
-                 % (msg_id, str(expiry)[:10]), st)
-            ledger_row({**norm, "event": "EXPIRY_FAR", "msg_id": msg_id,
-                        "reason": f"expiry {str(expiry)[:10]} beyond the "
-                                  f"horizon — parked (D228)",
-                        "raw": (text or "")[:80]})
-            save_state(st)
-            return
+            norm["expiry_src"] = "D255-ticket"
+        if not _imgx:
+            _snap = _snap_typo_date(text)
+            if _snap:
+                push("🔧 DATE SNAPPED (msg %s) — '%s' is a month typo; the day "
+                     "names %s (D229)." % (msg_id, str(expiry)[:10], _snap), st)
+                ledger_row({**norm, "event": "EXPIRY_SNAP", "msg_id": msg_id,
+                            "reason": f"month typo {str(expiry)[:10]} -> {_snap} "
+                                      f"(the day names it, D229)",
+                            "raw": (text or "")[:80]})
+                expiry = _snap
+                norm["expiry"] = expiry
+                norm["expiry_guessed"] = False
+            else:
+                park_signal(norm, msg_id, text,
+                        f"expiry {str(expiry)[:10]} is beyond the "
+                        f"{CFG.get('max_expiry_days', 45)}-day horizon — the "
+                        f"wrong-contract risk (D228); parked")
+                push("🛑 FAR EXPIRY (msg %s) — %s is months out; his calls are "
+                     "0DTE-2wk. Parked as the wrong-contract risk (D228)."
+                     % (msg_id, str(expiry)[:10]), st)
+                ledger_row({**norm, "event": "EXPIRY_FAR", "msg_id": msg_id,
+                            "reason": f"expiry {str(expiry)[:10]} beyond the "
+                                      f"horizon — parked (D228)",
+                            "raw": (text or "")[:80]})
+                save_state(st)
+                return
     if expiry and not norm.get("expiry") and not _DATE_STATED.search(text or ""):
         norm["expiry_guessed"] = True
         # D206 (2026-12-02): a GUESSED expiry must not TRADE. TL4567 rode a
