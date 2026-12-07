@@ -7010,13 +7010,42 @@ def open_multileg_tradier(norm, text, msg_id, st):
                         log("itm_guard shrink-not-park %s: thin cushion bearish "
                             "be=%.2f spot=%.2f -> 1 lot" % (msg_id, _be, _S))
                     else:
+                        # D261 (2026-12-08, the RUT 2750/2740 miss: his
+                        # reversal-from-the-shelf entry won +$15,500 at 25
+                        # lots while this gate parked our mirror): the park
+                        # now LABEls the shelf class — the short at/near the
+                        # put wall or the king node (within 0.5% of spot) is
+                        # the score-lane class (the user's graduation rule:
+                        # "initially we will score then good outcome then it
+                        # will move into stack for trade"). The park + the
+                        # counterfactual settle stay exactly as they are;
+                        # the label buckets the evidence for the Wednesday
+                        # promote decision.
+                        _shelf = ""
+                        try:
+                            import terrashade_feed as _tsf
+                            _lv = _tsf.levels(under)
+                            if _lv and _S:
+                                for _k2 in ("put_wall", "king"):
+                                    _lvv = _lv.get(_k2)
+                                    if _lvv is not None and abs(
+                                            float(_lvv) - float(_strike)
+                                    ) <= 0.005 * float(_S):
+                                        _shelf = (f" SHELF-{_k2.upper()} "
+                                                  f"({float(_lvv):g})")
+                                        break
+                        except Exception:
+                            pass
+                        _shelf_note = (_shelf + " — the score-lane class "
+                                       "(D261)" if _shelf else "")
                         push("🟡 THIN CUSHION (msg %s): break-even %.2f is only %.1f pt "
                              "from spot %.2f, under one credit (%.2f) — parked, not "
-                             "sent." % (msg_id, _be, _cushion, _S, tcredit), st)
+                             "sent.%s" % (msg_id, _be, _cushion, _S, tcredit,
+                                          _shelf_note), st)
                         park_signal(norm, msg_id, text,
                                     f"break-even {_be:,.2f} only {_cushion:.1f} pt from "
-                                    f"spot {_S:,.2f} (need %.1f) — thin cushion, parked"
-                                    % _need)
+                                    f"spot {_S:,.2f} (need {_need:.1f}) — thin cushion"
+                                    f"{_shelf_note}, parked")
                         save_state(st)
                         return
                 # drifting INTO the money is fine while the premium covers it —

@@ -35,6 +35,8 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 TS_BUDGET = HERE / "ts_budget.json"
+TS_DISK = HERE / "ts_levels_cache.json"   # D260: the last-good levels survive
+                                          # restarts and rate limits
 BASE = "https://terrashade.onrender.com"
 DAILY_CAP = 200           # be a citizen on a free service
 CACHE_TTL = 120           # seconds per ticker read
@@ -102,6 +104,35 @@ def _get(path, params=None, timeout=8):
         return None
 
 
+def _disk_save(sym, d):
+    """D260: write-through the last-good levels (atomic per D210)."""
+    try:
+        allc = {}
+        if TS_DISK.exists():
+            allc = json.loads(TS_DISK.read_text(encoding="utf-8"))
+        allc[sym] = {"ts": time.time(), "data": d}
+        tmp = TS_DISK.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(allc), encoding="utf-8")
+        tmp.replace(TS_DISK)
+    except Exception:
+        pass
+
+
+def _disk_load(sym):
+    """D260: the stale copy survives restarts and rate limits (the 12-08
+    lesson: a 429 starved the note at the very decision moment it was
+    built for)."""
+    try:
+        allc = json.loads(TS_DISK.read_text(encoding="utf-8"))
+        e = allc.get(sym)
+        if e and isinstance(e.get("data"), dict) and e["data"].get("spot") is not None:
+            _CACHE[sym] = (float(e.get("ts") or 0), e["data"])
+            return e["data"]
+    except Exception:
+        pass
+    return None
+
+
 def levels(ticker):
     """The levels dict for a ticker (ours or theirs), cached 120s.
     None = no data (never raises, never blocks)."""
@@ -114,8 +145,9 @@ def levels(ticker):
     except Exception:
         d = None                      # the graceful rule holds regardless
     if not isinstance(d, dict) or d.get("spot") is None:
-        return hit[1] if hit else None    # stale beats absent
+        return hit[1] if hit else _disk_load(sym)   # stale beats absent
     _CACHE[sym] = (time.time(), d)
+    _disk_save(sym, d)
     return d
 
 

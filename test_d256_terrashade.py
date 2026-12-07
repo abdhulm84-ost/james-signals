@@ -12,11 +12,15 @@ Fixtures are the REAL 2026-12-04 close payloads (SPXW / SPY / NDXP).
 
 Run: python test_d256_terrashade.py   (exit 0 = green)
 """
-import pathlib, sys
+import pathlib, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import terrashade_feed as ts        # noqa: E402
 import entry_confidence as ec       # noqa: E402
 import flow_feed as ff              # noqa: E402
+
+# D260: isolate the disk cache — the graceful cases must see a true empty
+# store (the repo's live copy would serve stale data by design now)
+ts.TS_DISK = pathlib.Path(tempfile.mkdtemp()) / "ts_levels_cache.json"
 
 FAILS = []
 def check(name, got, want):
@@ -118,6 +122,7 @@ check("the walls ride on", ("walls 26000/27400" in n5), True)
 
 print("D256 — the graceful rule (the pipe never waits on a free service)")
 ts._CACHE.clear()
+ts.TS_DISK.unlink(missing_ok=True)   # D260: a true empty store, no stale
 ts._get = lambda *a, **k: None
 check("no data -> no note", ts.note("SPY", "2026-12-07", 735), "")
 check("no data -> None levels", ts.levels("SPY"), None)
