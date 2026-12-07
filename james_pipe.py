@@ -6178,7 +6178,13 @@ def open_multileg_tradier(norm, text, msg_id, st):
     # physical — 5-digit = NDX scale, 4-digit = SPXW scale. Equity-scale
     # strikes under an INDEX root park instead of trading a nonexistent
     # contract. A text ticker always wins over this.
-    if not re.search(r"\b[A-Z]{2,5}\b", text or ""):
+    # D258 (2026-12-07, msg 4964): his ticker casing is his own ("RuT sell
+    # 2775p...") — the old all-caps probe missed it and the 4-digit
+    # re-anchor rebuilt the RUT trade as SPXW (the spot guard then parked
+    # a valid trade as a 'bad print'). Known roots count case-insensitively;
+    # and 4-digit covers BOTH scales (RUT ~1500-3500 vs SPX ~3500-8000).
+    if not re.search(r"\b(spxw?|ndxw?|rutw?|spy|qqq|iwm|dia)\b",
+                     text or "", re.I):
         ks = [float(l["strike"]) for l in legs_raw if l.get("strike")]
         if ks:
             mx = max(ks)
@@ -6187,10 +6193,11 @@ def open_multileg_tradier(norm, text, msg_id, st):
                     f"re-anchored {under} -> NDX")
                 under = "NDX"
             elif 1000 <= mx < 10000:
-                if under != "SPXW":
+                _new_u = "RUTW" if mx < 3500 else "SPXW"
+                if under != _new_u:
                     log(f"multileg msg {msg_id}: no ticker, 4-digit strikes — "
-                        f"re-anchored {under} -> SPXW")
-                under = "SPXW"
+                        f"re-anchored {under} -> {_new_u}")
+                under = _new_u
             elif under in ("SPXW", "RUTW", "NDX"):
                 park_signal(norm, msg_id, text,
                             f"no ticker in text and strikes {min(ks):g}-{mx:g} are "
@@ -6529,6 +6536,37 @@ def open_multileg_tradier(norm, text, msg_id, st):
         exp_d = _date.fromisoformat(str(expiry))
     except ValueError:
         exp_d = None
+    # D258 (2026-12-07, msg 4963): an expiry landing on a NON-SESSION day
+    # is the typo class ("for 12/6" = a Sunday — no such SPXW expiry). The
+    # D255 order: the TICKET IMAGE date first, the day-snap second (the
+    # next valid session), the park third. Without this the date fell into
+    # the D238 today-but-shut door and parked a real trade ("missed on his
+    # typos" never again).
+    try:
+        if exp_d is not None and exp_d.weekday() >= 5:
+            _newx = None
+            _imgx = str(norm.get("img_expiry") or "")[:10]
+            if _imgx:
+                try:
+                    _ix = _date.fromisoformat(_imgx)
+                    if _ix.weekday() < 5:
+                        _newx = _ix
+                except ValueError:
+                    pass
+            if _newx is None:
+                _newx = exp_d
+                while _newx.weekday() >= 5:
+                    _newx = _newx + timedelta(days=1)
+            log(f"multileg msg {msg_id}: expiry {expiry} is a non-session "
+                f"day ({exp_d.strftime('%a')}) — snapped to {_newx} (D258)")
+            ledger_row({**(norm or {}), "event": "STATUS", "msg_id": msg_id,
+                        "reason": f"date typo corrected {expiry} -> "
+                                  f"{_newx.isoformat()} (non-session snap, "
+                                  f"D258)", "raw": (text or "")[:80]})
+            expiry = _newx.isoformat()
+            exp_d = _newx
+    except Exception:
+        pass
     if exp_d is None or exp_d < us_today():
         _reason = f"expiry {expiry} already past (US date)"
         park_signal(norm, msg_id, text, _reason)
