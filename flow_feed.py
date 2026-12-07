@@ -242,11 +242,17 @@ if __name__ == "__main__":
     print("flow_side:", flow_side(tk))
 
 
-def strike_referee(ticker, strike, right, minutes=10):
+def strike_referee(ticker, strike, right, minutes=10, expiry=None):
     """D254 (advisory): what did this contract ACTUALLY print recently?
     The second opinion on a thin quote — returns (theo, prints) or None.
     Advisory only: it never gates anything in v1 (the promotion is the
-    user's word after the week's evidence)."""
+    user's word after the week's evidence).
+
+    D259 (2026-12-07): the expiry filter — a bare strike mixes books (the
+    7290P read 97.85 from far-month prints while his 12/07 spread traded
+    single digits). Pass the trade's expiry and only ITS prints count;
+    rows without a matching expiry are never counted when the filter is
+    on (the strict read)."""
     try:
         rows = flow_recent(uw_ticker(ticker)) or []
         import datetime as _dt
@@ -262,6 +268,8 @@ def strike_referee(ticker, strike, right, minutes=10):
                 continue
             rt = str(r.get("option_type") or "")[:1].lower()
             if right and rt and rt != str(right)[:1].lower():
+                continue
+            if expiry and str(r.get("expiry") or "")[:10] != str(expiry)[:10]:
                 continue
             ts = str(r.get("executed_at") or r.get("nbbo_ask_time") or "")
             if ts:
