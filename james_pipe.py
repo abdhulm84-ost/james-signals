@@ -7814,6 +7814,127 @@ def place_tiger_long(t, st):
         log(f"tiger order failed: {e}")
 
 
+def _market_judge(t, st):
+    """D257 (2026-12-07, the user: "this is the decision that the pipe
+    should make... bottom line we cant lose the trade and we are losing
+    then skip or you make correction as per the market movement then
+    enter with appropriate entry/fill values").
+
+    The resting single-option entry is judged by the MARKET with the
+    tools (the quote physics + the under print + the flow/levels notes),
+    not by the user:
+      SKIP       the thesis is dead by the evidence — his stated stop is
+                 breached, the mark is gone, the physics say the trade he
+                 described no longer exists, or the gap class (the market
+                 is >10% past his number = we can't get his trade; park
+                 and let the counterfactual settle it). "We can't lose
+                 the trade."
+      CORRECTED  the thesis is alive but the market moved UP past his
+                 number within the bounded band (<= +10%) — cancel and
+                 re-enter at the market-verified value ("appropriate
+                 entry/fill values"). The DOWN move needs no correction:
+                 the resting limit already captures the better price.
+      REST       no death signal and no correction needed. A missing or
+                 unverifiable quote NEVER decides (the D104 doctrine:
+                 only a positive signal can cancel a good trade).
+    Returns (verdict, reason, corrected_px)."""
+    try:
+        entry = float(t.get("entry") or 0)
+    except (TypeError, ValueError):
+        entry = 0.0
+    if not entry or not t.get("opt_id"):
+        return ("REST", "no entry/opt to judge", None)
+    try:
+        mk = opt_quote(t.get("opt_id"), ttl=0)
+        mk = float(mk) if mk else None
+    except Exception:
+        mk = None
+    if not mk:
+        return ("REST", "no quote — never blocks (D104)", None)
+    try:
+        stop = float(t.get("stop")) if t.get("stop") else None
+    except (TypeError, ValueError):
+        stop = None
+    # the death tests (the can't-lose rule)
+    if mk <= 0:
+        return ("SKIP", f"mark {mk:g} is gone — the thesis is dead", None)
+    if stop and mk < stop:
+        return ("SKIP", f"his stop {stop:g} breached at mark {mk:g} "
+                        f"— we can't lose the trade", None)
+    gap = abs(mk - entry) / entry
+    # the physics corroboration on a wide gap (the D249 pattern: the mark
+    # must verify against the under at its own moment)
+    if gap > 0.50:
+        S, right, strike = None, "", 0.0
+        try:
+            occ = str(t.get("opt_id") or "")
+            # the OCC suffix is fixed: ...YYMMDD + C/P + 8-digit strike
+            right = "call" if occ[-9] == "C" else "put"
+            strike = float(occ[-8:]) / 1000.0
+            S = _under_quote(t.get("opt_underlying") or t.get("symbol"))
+        except Exception:
+            pass
+        if S and strike and mk < 0.5 * entry:
+            otm = ((strike - S) / S) if right == "call" else ((S - strike) / S)
+            if otm > 0.25:
+                return ("SKIP", f"thesis dead: {otm:.0%} OTM vs spot "
+                                f"{S:,.2f} at mark {mk:g} (his {entry:g})",
+                        None)
+    # the gap class: the market is far past his number either way — we
+    # cannot take HIS trade at a price he never contemplated
+    if mk > entry * 1.10:
+        return ("SKIP", f"gap class: mark {mk:g} is "
+                        f"{(mk / entry - 1):.0%} past his {entry:g} — "
+                        f"park and verify", None)
+    # the bounded correction (the thesis is alive, the market moved up)
+    if mk > entry * 1.02 and market_open_now():
+        return ("CORRECTED", f"the market moved: {entry:g} -> {mk:g} "
+                             f"(bounded, never chased)", round(mk, 2))
+    return ("REST", "thesis alive — the order works", None)
+
+
+def _d257_reprice(t, px, st):
+    """D257 corrected entry: cancel the stale limit and re-place at the
+    market-verified value (the judge bounds it; his stop/targets stay
+    his stated absolutes). Mirrors the open_option_trade placement."""
+    try:
+        if t.get("order_id"):
+            _TRADIER().cancel(t.get("order_id"))
+    except Exception as e:
+        log(f"D257 stale cancel {t.get('order_id')}: {e}")
+    try:
+        from james_core import Record as _R, MsgClass as _M, Action as _A, Leg as _L
+        occ = str(t.get("opt_id") or "")
+        strike = float(occ[-8:]) / 1000.0
+        right = "call" if occ[-9] == "C" else "put"
+        qty = int(t.get("qty") or 1)
+        _leg = _L(strike=strike, right=right, action="buy", qty=qty,
+                  underlying=t.get("opt_underlying") or t.get("symbol"),
+                  expiry=t.get("opt_expiry") or t.get("expiry"))
+        # the D139 buffered limit at the corrected price
+        _lim = round(float(px) * 1.15, 2)
+        _rec = _R(msg_id=t.get("msg_id"), ts=now(), cls=_M.OPTION_BRACKET,
+                  action=_A.ENTRY, raw="",
+                  underlying=t.get("symbol"), legs=[_leg], credit=_lim,
+                  qty=qty, expiry=t.get("expiry"), direction="long",
+                  stop=t.get("stop"), targets=list(t.get("targets") or []))
+        try:
+            if str(t.get("expiry")) > us_session_for_today():
+                _rec.duration = "gtc"
+                _rec.close_date = str(t.get("expiry"))
+        except Exception:
+            pass
+        ex = _TRADIER().place(_rec)
+        t["order_id"] = getattr(ex, "order_id", None)
+        t["entry"] = float(px)
+        t["fill_note"] = f"entry corrected to market {px:g} (D257)"
+        ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
+        log(f"D257 reprice {t.get('id')} -> {px:g} order {t['order_id']}")
+        save_state(st)
+    except Exception as e:
+        log(f"D257 reprice failed {t.get('id')}: {type(e).__name__}: {e}")
+
+
 def check_fill(t):
     """Pending Tiger order -> filled? update entry to avg fill price."""
     if not t.get("order_id"):
@@ -9089,6 +9210,39 @@ def manage_once(st):
                         save_state(st)
                         continue
             if t["status"] == "pending":
+                # ---- D257: the market judge decides this resting entry —
+                # before the queue logic, any hour (the shut-market quote
+                # still carries the death signal). The single-option class
+                # (no legs) is the CHPT shape; multileg keeps the D104 gate.
+                if t.get("opt_id") and not (t.get("legs") or []):
+                    try:
+                        _jv, _jn, _jpx = _market_judge(t, st)
+                    except Exception as _je:
+                        _jv, _jn, _jpx = ("REST",
+                                          f"judge error {type(_je).__name__}",
+                                          None)
+                    if _jv == "SKIP":
+                        try:
+                            if t.get("order_id"):
+                                _TRADIER().cancel(t.get("order_id"))
+                        except Exception as _ce:
+                            log(f"D257 cancel {t.get('order_id')}: {_ce}")
+                        t["status"], t["pnl"] = "closed", 0.0
+                        t["fill_note"] = f"market-judge SKIP — {_jn}"
+                        st.setdefault("closed", {})[t["id"]] = t
+                        st.get("open", {}).pop(t["id"], None)
+                        ledger_row({**t, "event": "EXIT",
+                                   "reason": t["fill_note"]})
+                        try:
+                            _lc_finish(t, "EXIT", t["fill_note"])
+                        except Exception:
+                            pass
+                        push(f"🛑 MARKET JUDGE {t['id']}: skipped — {_jn}", st)
+                        save_state(st)
+                        continue
+                    if _jv == "CORRECTED" and _jpx:
+                        _d257_reprice(t, _jpx, st)
+                        continue
                 if not market_open_now():
                     if not t.get("_queue_logged"):
                         # keep it resting across the shut hours; the timer does
