@@ -1,7 +1,7 @@
 """test_d258_wrong_parks.py — his ticker casing and his date typos never
 park a real trade again (2026-12-07, msgs 4963/4964).
 
-4964 "RuT sell 2775p n buy 2765p n collect $500 for 12/7" — the all-caps
+4964 f"RuT sell 2775p n buy 2765p n collect $500 for {_MON_T}" — the all-caps
 ticker probe missed his "RuT", the 4-digit re-anchor rebuilt the RUT
 trade as SPXW, and the spot guard parked a VALID trade as a 'bad print'
 (SPXW 7282.8 vs RUT strikes 2775). 4963 "Sell SPX 7290p n buy 7275p n
@@ -26,6 +26,21 @@ def check(name, got, want):
           + ("" if ok else f"  want {want!r}"))
     if not ok:
         FAILS.append(name)
+
+
+import datetime as _dt
+def _next_wd(target_wd):
+    d = _dt.date.today()
+    while d.weekday() != target_wd or d <= _dt.date.today():
+        d += _dt.timedelta(days=1)
+    return d.isoformat()
+_MON = _next_wd(0)      # the next Monday (the valid session)
+_SAT = _next_wd(5)      # the next Saturday (the non-session typo date)
+_TUE = _next_wd(2)      # the image-date winner
+def _md(iso):
+    return iso[5:7].lstrip("0") + "/" + iso[8:10].lstrip("0")
+_SAT_T = _md(_SAT)     # the text form ("12/12")
+_MON_T = _md(_MON)
 
 RECORDED = {"quotes": [], "parks": [], "rows": [], "pushes": []}
 
@@ -69,7 +84,7 @@ RUT_NORM = {"instrument": "RUT", "confidence": 80, "horizon": "intraday",
 print("D258 — msg 4964: his 'RuT' casing keeps the RUT book (no re-anchor)")
 RECORDED["quotes"].clear(); RECORDED["parks"].clear()
 jp.open_multileg_tradier(dict(RUT_NORM),
-                         "RuT sell 2775p n buy 2765p n collect $500 for 12/7",
+                         f"RuT sell 2775p n buy 2765p n collect $500 for {_MON_T}",
                          "4964T", _st())
 check("the spot guard quoted the RUT book (not SPXW)",
       any("RUT" in q or "US2000" in q or "IWM" in q for q in RECORDED["quotes"]),
@@ -86,14 +101,14 @@ SPX_NORM = {"instrument": "SPX500", "confidence": 80, "horizon": "intraday",
 jp._under_quote = lambda u, *a, **k: (RECORDED["quotes"].append(str(u)),
                                       7282.8)[1]
 jp.open_multileg_tradier(dict(SPX_NORM),
-                         "Sell SPX 7290p n buy 7275p n collect $620 to $630 "
-                         "for 12/6", "4963T", _st())
+                         f"Sell SPX 7290p n buy 7275p n collect $620 to $630 "
+                         f"for {_SAT_T}", "4963T", _st())
 _snap = [r for r in RECORDED["rows"]
          if "date typo corrected" in str(r.get("reason") or "")]
 check("the snap was announced in the ledger", len(_snap) >= 1, True)
 if _snap:
-    check("12/6 (Sun) snapped to 12/7 (Mon)",
-          ("2026-12-06" in _snap[0]["reason"] and "2026-12-07" in _snap[0]["reason"]),
+    check("the weekend date snapped to the next session",
+          (_SAT in _snap[0]["reason"] and _MON in _snap[0]["reason"]),
           True)
 check("the date door no longer parks it (any park is now policy, not a "
       "date reason)",
@@ -113,13 +128,13 @@ check("a ticker-less 4-digit text still re-anchors (RUTW band)",
 print("D258 — the image date wins the snap when present")
 RECORDED["rows"].clear(); RECORDED["parks"].clear()
 _n2 = dict(SPX_NORM)
-_n2["img_expiry"] = "2026-12-08"          # the ticket says Tuesday
+_n2["img_expiry"] = _TUE                   # the ticket says Tuesday
 jp.open_multileg_tradier(_n2,
-                         "Sell SPX 7290p n buy 7275p n collect $620 to $630 "
-                         "for 12/6", "4963T2", _st())
+                         f"Sell SPX 7290p n buy 7275p n collect $620 to $630 "
+                         f"for {_SAT_T}", "4963T2", _st())
 _s2 = [r for r in RECORDED["rows"]
        if "date typo corrected" in str(r.get("reason") or "")]
-check("the ticket date won", (len(_s2) >= 1 and "2026-12-08" in _s2[0]["reason"]),
+check("the ticket date won", (len(_s2) >= 1 and _TUE in _s2[0]["reason"]),
       True)
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")

@@ -5976,6 +5976,34 @@ def open_multileg_tradier(norm, text, msg_id, st):
     from james_core import Record as _R, MsgClass as _M, Action as _A, Leg as _L
     sp = norm.get("spread") or {}
     legs_raw = sp.get("legs") or []
+    # D263 (2026-12-09, the TL5005 mix: the row carried the sell 7240P +
+    # the buy 7215P while msg 5005 said the 7240/7230 — the parsed legs
+    # leaked across adjacent messages and the crossed structure settled
+    # +$950 by LUCK): the TEXT is authoritative (the D47 rule). A clean
+    # text pair that disagrees with the parsed legs replaces them; the
+    # disagreement is announced in the ledger either way.
+    try:
+        _tl = text_legs(text or "")
+        if _tl and legs_raw and len(_tl) == len(legs_raw):
+            def _sig(ls):
+                return sorted((round(float(l.get("strike")), 2),
+                               str(l.get("right") or "")[:1].lower(),
+                               str(l.get("action") or "")[:1].lower())
+                              for l in ls)
+            if _sig(_tl) != _sig(legs_raw):
+                log(f"multileg msg {msg_id}: leg-cross — the text pair "
+                    f"{_sig(_tl)} != the parsed {_sig(legs_raw)}; "
+                    f"the text wins (D263)")
+                ledger_row({**(norm or {}), "event": "STATUS",
+                            "msg_id": msg_id,
+                            "reason": ("leg-cross corrected to the text "
+                                       f"pair (D263): {_sig(_tl)}"),
+                            "raw": (text or "")[:80]})
+                legs_raw = _tl
+                sp["legs"] = _tl
+                norm["spread"] = sp
+    except Exception:
+        pass
     # map the instrument to the Tradier OPTION ROOT (SPX500 -> SPXW, RUT -> RUTW)
     # — the OCC symbol needs the root, not the instrument label.
     _caps = {w for w in re.findall("[A-Z]{2,5}", text or "")
@@ -11111,9 +11139,62 @@ def execute_exit_action(ea, matched, norm, msg_id, st):
             close_trade(t, price, f"exit[{ea.kind.value}] (msg {msg_id})", st)
 
 
+def _reconcile_resting_fills(st):
+    """D264 (2026-12-09, the TL4991 chain: his "book gains" command found
+    "nothing open" TWICE while the position was REAL — its fill was
+    invisible behind the missing order_fill interface; the spread then
+    rode to the max loss at the settle): every exit command first makes
+    the book see what the venue already holds. Walk the resting rows and
+    book any confirmed fills. Never raises."""
+    try:
+        _rows = list((st.get("open") or {}).values())
+    except Exception:
+        return
+    for t in _rows:
+        if not isinstance(t, dict):
+            continue
+        if str(t.get("status")) not in ("pending", "pending_entry"):
+            continue
+        oid = t.get("order_id")
+        if not oid:
+            continue
+        for _o in str(oid).split(","):
+            _o = _o.strip()
+            if not _o:
+                continue
+            try:
+                st_o, fill = _tradier_close_status(_o)
+            except Exception:
+                st_o, fill = None, None
+            if "FILL" in str(st_o or "").upper() and fill:
+                _sig = t.get("entry")
+                try:
+                    rebase_levels(t, fill)
+                except Exception:
+                    pass
+                t["status"] = "open_tradier"
+                t["fill_note"] = (f"fill reconciled at the exit door "
+                                  f"(D264) @ {fill}")
+                try:
+                    _warn_entry_fill(t, fill, _sig, st)
+                except Exception:
+                    pass
+                ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
+                log(f"D264 reconcile {t.get('id')}: filled @ {fill} "
+                    f"(the exit door made it visible)")
+                break
+    try:
+        save_state(st)
+    except Exception:
+        pass
+
+
 def handle_exit_update(act, norm, msg_id, st, text=""):
     """'booked gains' -> close open trades in that instrument; target/stop
     revisions -> scale by the trade's stored conversion factor and apply."""
+    # D264: an exit command must SEE the real book first — the venue may
+    # hold fills the book hasn't booked (the invisible-fill class).
+    _reconcile_resting_fills(st)
     tick = scope_instrument(text)
     if tick:
         norm = {**norm, "instrument": tick}   # text ticker beats brain label
