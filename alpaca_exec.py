@@ -215,6 +215,40 @@ class AlpacaOptionsExecutor:
         d = r.get("data") or {}
         return float(d.get("filled_qty") or 0) or None
 
+    def order_fill(self, order_id):
+        """D262 (2026-12-09): the fill truth the pipe's reconcile reads.
+        The venue switch to Alpaca (D202) left this interface unimplemented
+        — every fill recheck raised AttributeError and the swallow returned
+        (None, None), so the rows aged as 'pending_entry' forever and the
+        P&L column stayed blank (the morning review's "unknown column").
+        Contract: (status, abs(avg_fill_price) | None), (None, None) on
+        failure — same as the Tradier executor."""
+        r = self._call("GET", f"/orders/{order_id}")
+        if not r["ok"]:
+            return None, None
+        d = r.get("data") or {}
+        try:
+            px = d.get("filled_avg_price")
+            px = abs(float(px)) if px else None
+        except (TypeError, ValueError):
+            px = None
+        return str(d.get("status") or ""), px
+
+    def place_stock(self, symbol, side, qty):
+        """D262: the equity order leg (the pipe's place_stock contract)."""
+        import james_exec as je
+        r = self._submit(symbol, side, qty)
+        d = (r.get("data") or {})
+        oid = d.get("id")
+        if r.get("ok") and oid:
+            return je.ExecResult(ok=True, order_id=str(oid),
+                                 venue=getattr(self, "venue", "alpaca"),
+                                 reason=f"Alpaca stock order {oid} placed")
+        return je.ExecResult(ok=False,
+                             venue=getattr(self, "venue", "alpaca"),
+                             reason=(r.get("reason")
+                                     or f"Alpaca rejected: {str(d)[:100]}"))
+
     def quote_stock(self, sym):
         r = self._call("GET", f"/stocks/{sym}/quotes/latest")
         try:
