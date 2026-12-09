@@ -41,10 +41,7 @@ DAILY_CAP = 400              # ~12% of the 25k/month budget, cache absorbs rest
 CACHE_TTL = 60               # seconds per ticker read
 _CACHE = {}
 
-_UW_ROOTS = {"SPX500": "SPX", "SPXW": "SPX", "SPX": "SPX",
-             "NDX100": "NDX", "NDXP": "NDX", "NDX": "NDX",
-             "RUT100": "RUT", "RUTW": "RUT", "RUT": "RUT",
-             "VIX": "VIX", "SPY": "SPY", "QQQ": "QQQ", "IWM": "IWM"}
+from ticker_taxonomy import UW_ROOTS as _UW_ROOTS   # D268: the canonical home
 
 
 def _key():

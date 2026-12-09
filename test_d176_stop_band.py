@@ -13,7 +13,9 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import james_pipe as jp          # noqa: E402
+import james_pipe as jp
+# the D252 weekend guard: these fire tests are in-session
+jp.market_open_now = lambda: True          # noqa: E402
 
 FAILS = []
 
@@ -76,8 +78,10 @@ check("D176: the position stays open (not booked on garbage)",
 
 # the same position with a plausible mark >= stop: the stop FIRES (regression)
 CLOSED.clear(); PUSHES.clear()
-_MARK["v"] = 12.0
-st = {"seen_msg": {}, "open": _pos(10.0), "closed": {}, "alerts_today": 0,
+# D249 doctrine: the mark must verify inside the spot-implied band
+# (the cap 8.75) AND sit at/above the stop to fire
+_MARK["v"] = 8.5
+st = {"seen_msg": {}, "open": _pos(8.0), "closed": {}, "alerts_today": 0,
       "shadow": {}}
 jp.manage_once(st)
 check("D176: a plausible mark at/above the stop still fires (no regression)",

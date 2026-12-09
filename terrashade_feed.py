@@ -46,10 +46,7 @@ _LAST_CALL = [0.0]
 
 # our instrument names -> the TerraShade symbol (it answers SPX -> SPXW,
 # NDX -> NDXP itself; the pass-through handles the single stocks it knows)
-_TS_SYM = {"SPX500": "SPX", "SPXW": "SPX", "SPX": "SPX", "ES": "SPX",
-           "NDX100": "NDX", "NDXP": "NDX", "NDX": "NDX",
-           "RUT100": "RUT", "RUTW": "RUT", "RUT": "RUT",
-           "SPY": "SPY", "QQQ": "QQQ", "IWM": "IWM", "DIA": "DIA"}
+from ticker_taxonomy import TS_SYM as _TS_SYM   # D268: the canonical home
 
 
 def ts_symbol(under):

@@ -15,7 +15,9 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import james_pipe as jp          # noqa: E402
+import james_pipe as jp
+# the D252 weekend guard: these fire tests are in-session
+jp.market_open_now = lambda: True          # noqa: E402
 
 FAILS = []
 

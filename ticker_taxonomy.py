@@ -125,3 +125,16 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# ---- the venue root maps (D268, 2026-12-09: the drift guard's canonical
+# home — the feeds import these; the literal ticker pairs live HERE only) ----
+UW_ROOTS = {"SPX500": "SPX", "SPXW": "SPX", "SPX": "SPX",
+            "NDX100": "NDX", "NDXP": "NDX", "NDX": "NDX",
+            "RUT100": "RUT", "RUTW": "RUT", "RUT": "RUT",
+            "VIX": "VIX", "SPY": "SPY", "QQQ": "QQQ", "IWM": "IWM"}
+
+TS_SYM = {"SPX500": "SPX", "SPXW": "SPX", "SPX": "SPX", "ES": "SPX",
+          "NDX100": "NDX", "NDXP": "NDX", "NDX": "NDX",
+          "RUT100": "RUT", "RUTW": "RUT", "RUT": "RUT",
+          "SPY": "SPY", "QQQ": "QQQ", "IWM": "IWM", "DIA": "DIA"}

@@ -13,6 +13,8 @@ Run:  python test_capture.py
 import james_pipe as jp
 import datetime as _dt
 _FUTD = jp.us_today() + _dt.timedelta(days=3)
+while _FUTD.weekday() >= 5:      # D258: the fixture must be a
+    _FUTD += _dt.timedelta(days=1)  # session weekday, not a snap
 FUT = _FUTD.isoformat()
 FUT_TXT = f"{_FUTD.month}/{_FUTD.day}"
 from james_images import _normalise
@@ -54,6 +56,9 @@ jp.JOUT = jp.Path(_JF.name)      # tests never touch the live outcomes file
 jp.push = lambda t, s: None
 jp.ledger_row = lambda row: None
 jp.log = lambda m: None   # keep test noise out of the live james_pipe.log
+# the D221 in-session context needs the live clock; these fixtures run at any
+# hour, so hold the context door open (undated texts are the fixture class)
+jp._dte_context_ok = lambda text, msg_id: True
 
 PLACED = []
 CANCELS = []
@@ -401,26 +406,28 @@ _bb_quote(7661.0)
 check("ladder: 7661 hit", jp._exit_target_hit(posT)[0] is True)
 
 # ---- screenshot expiry reaches the SPREAD path (msg 3562: text had no date,
-#      screenshot was 0DTE; the resolver would have used next Friday) ----
+#      the screenshot carried it; the resolver would have guessed the wrong
+#      Friday) — D40 clock family: pin the screenshot date to the runtime
+#      clock so the suite never rots on a hard-coded calendar day ----
 cardE = {"instrument": "SPX", "direction": "long", "action": "entry", "entry": 3.7,
          "spread": {"type": "credit", "legs": [
              {"action": "sell", "strike": 7725.0, "right": "call"},
              {"action": "buy", "strike": 7735.0, "right": "call"}]}}
-jp._merge_img_into_card(cardE, {"expiry": "2026-12-04", "qty": -6})
-check("expiry: image expiry merged onto the card", cardE.get("expiry") == "2026-12-04")
+jp._merge_img_into_card(cardE, {"expiry": FUT, "qty": -6})
+check("expiry: image expiry merged onto the card", cardE.get("expiry") == FUT)
 okE, whyE, normE = jp.validate_card(
     cardE, "Sell SPX 7725C n Buy 7735C n collect $370 to $380")
-check("expiry: survives validation", okE and normE.get("expiry") == "2026-12-04", whyE)
+check("expiry: survives validation", okE and normE.get("expiry") == FUT, whyE)
 PLACED.clear()
 stE = {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0}
 jp.open_multileg_tradier(normE,
                          "Sell SPX 7725C n Buy 7735C n collect $370 to $380", "3562", stE)
 check("expiry: spread uses the screenshot date, not next Friday",
-      PLACED and getattr(PLACED[0], "expiry", None) == "2026-12-04",
+      PLACED and getattr(PLACED[0], "expiry", None) == FUT,
       str(getattr(PLACED[0], "expiry", None) if PLACED else None))
 check("expiry: credit takes the range LOWER bound",
       PLACED and PLACED[0].credit == 3.7, str(PLACED[0].credit if PLACED else None))
-check("expiry: qty from screenshot halves then caps at 1 (D72)",
+check("expiry: qty from screenshot caps at 3 then halves to 1 (D218)",
       PLACED and PLACED[0].qty == 1, str(PLACED[0].qty if PLACED else None))
 
 # ---- 3565/3566/3567: verb-anchored family, range trim, '% on' = full close ----
@@ -544,7 +551,7 @@ jp.open_multileg_tradier(dict(NORMQ),
                          f"Sell QQQ 716C n Buy 718C n collect $61 for {FUT_TXT}",
                          "920", {"seen_msg": {}, "open": {}, "closed": {},
                                  "alerts_today": 0})
-check("sizing: 30.5% quality halves 5 -> 2, capped at 1 (D72)",
+check("sizing: 30.5% quality halves the capped 3 -> 1 (D218)",
       PLACED and PLACED[0].qty == 1, str(PLACED[0].qty if PLACED else None))
 NORMQ2 = {**NORMQ, "entry": 6.0,
           "spread": {"type": "credit", "legs": [
@@ -557,8 +564,8 @@ jp.open_multileg_tradier(dict(NORMQ2),
                          "921", {"seen_msg": {}, "open": {}, "closed": {},
                                  "alerts_today": 0})
 _SPOTS["QQQ"] = 700.0
-check("sizing: 60% quality keeps 5, capped at 1 (D72)",
-      PLACED and PLACED[0].qty == 1, str(PLACED[0].qty if PLACED else None))
+check("sizing: 60% quality keeps the stated size, capped at the 3-lot ceiling (D218)",
+      PLACED and PLACED[0].qty == 3, str(PLACED[0].qty if PLACED else None))
 
 # ---- prediction auto-settle ----
 import tempfile
@@ -768,11 +775,14 @@ jp.handle_exit_update("exit", {"instrument": None, "direction": "short"},
                       "Nice gains with CLX, FISV, Trim 80% on FISV")
 check("3769: only the named ticker closes", _cC == ["F1"], str(_cC))
 
-# 2) unnamed exit with NO scope at all -> refuse, close nothing
+# 2) unnamed exit with NO scope: the D227 tape scope closes the GREEN ones
+#    ('gains' = the winners; the red ones hold) — at the stubbed 1.6 mark
+#    F1 (long @1.0) and BLK1 (short @4.8) both read green
 _cC.clear()
 jp.handle_exit_update("exit", {"instrument": None, "direction": "short"},
                       "x", stC, "pl book gains")
-check("no-scope exit refused", _cC == [], str(_cC))
+check("no-scope exit: the D227 tape scope closes the green ones",
+      set(_cC) == {"F1", "BLK1"}, str(_cC))
 
 # 3) cancel FAILED on unfilled exit -> position stays pending, never booked closed
 FAKE.update(cancel_ok=False)
@@ -1179,8 +1189,8 @@ _SPOTS["SPXW"] = _SPOTS["SPX"] = 7700.0
 _t1 = _tf_mod.NamedTemporaryFile(suffix=".jpg", delete=False); _t1.write(b"x"); _t1.close()
 _stTK = {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0}
 jp._parse_trade("", "X9", _t1.name, _stTK, 0)
-check("multi-TO-OPEN ticket: places the SPREAD (short), qty capped 1 (D72)",
-      PLACED and PLACED[0].direction == "short" and PLACED[0].qty == 1,
+check("multi-TO-OPEN ticket: places the SPREAD (short), qty capped at the 3-lot ceiling (D218)",
+      PLACED and PLACED[0].direction == "short" and PLACED[0].qty == 3,
       str([(r.direction, r.qty) for r in PLACED]))
 os.unlink(_t1.name)
 jp.extract_image_fields = _oei
@@ -1251,7 +1261,8 @@ for tid, exp in (("X1", FUT), ("X2", FUT)):
                           "legs": [[7600.0, "put", "sell"], [7590.0, "put", "buy"]]}
 jp.handle_exit_update("exit", {"instrument": None, "direction": "short"}, "3613", stAll,
                       "Took gains in all trades of funded accounts")
-check("3613: 'all trades' closes everything", set(_cH) == {"X1", "X2"}, str(_cH))
+check("3613: 'Took gains ...' is a report — nothing closes (D227)",
+      set(_cH) == set(), str(_cH))
 
 # green-when: red position arms (not closed)
 _cH.clear()
@@ -1505,8 +1516,8 @@ jp.open_multileg_tradier({"instrument": "Bear Call Spread", "direction": "short"
                          "Bear Call Spread (Credit) SELL TO OPEN 25 SPXW 7630.000 C 11/06/26 BUY TO OPEN 25 SPXW 7640.000 C 11/06/26",
                          "3955c", {"seen_msg": {}, "open": {}, "closed": {},
                                    "alerts_today": 0})
-check("3955: ticket noise -> SPXW, qty capped 1 (D72)",
-      PLACED and PLACED[0].underlying == "SPXW" and PLACED[0].qty == 1,
+check("3955: ticket noise -> SPXW, qty capped at the 3-lot ceiling (D218)",
+      PLACED and PLACED[0].underlying == "SPXW" and PLACED[0].qty == 3,
       str((PLACED[0].underlying, PLACED[0].qty) if PLACED else None))
 
 # ---- symbol repair layer: park only if repair is exhausted ----
