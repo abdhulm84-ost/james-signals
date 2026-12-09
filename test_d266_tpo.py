@@ -61,5 +61,14 @@ CLOSES.clear()
 jp._place_tpo(t3, {})
 check("nothing placed for the resting", CLOSES, [])
 
+print("D267 — the target ladder owns its exits (the runners skip the TPO)")
+t4 = {"id": "T4", "status": "open_tradier", "entry": 1.2, "targets": [1.5, 1.9, 2.4],
+      "opt_id": "CMCSA 261211C00255000", "instrument": "CMCSA",
+      "direction": "long", "qty": 1}
+CLOSES.clear()
+jp._place_tpo(t4, {"open": {"T4": t4}, "closed": {}})
+check("the runner places no TPO", CLOSES, [])
+check("the runner keeps its targets", t4.get("targets"), [1.5, 1.9, 2.4])
+
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

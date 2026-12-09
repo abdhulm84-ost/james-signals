@@ -11180,9 +11180,19 @@ def _place_tpo(t, st):
     exact disease; his own rule is the cure. The credit spreads buy back
     at 0.8x the credit; the longs sell at 1.2x the entry. One placement
     per trade (the _tpo guard); the stops and his exit messages keep full
-    precedence (they close sooner if they fire)."""
+    precedence (they close sooner if they fire).
+
+    D267 (2026-12-09, the user's rule-design norm: every binding rule
+    ships with its downside and its handling): the TPO is SCOPED to the
+    overnight/credit class. The flat +20% cap truncates the runners —
+    the swings with STATED TARGETS (the CMCSA 1.5/1.9/2.4 ladder) own
+    their exits (the asymmetric-up class) and skip the TPO. The math
+    that scopes it: +20 vs -50 needs a 71% win rate; +20 vs -20 needs
+    50% (his 68% class = +7%). The tight stop and the TPO are a pair."""
     if t.get("_tpo") or str(t.get("status")) != "open_tradier":
         return
+    if t.get("targets"):
+        return          # D267: the target ladder owns its exits (the runners)
     try:
         entry = float(t.get("entry") or 0)
     except (TypeError, ValueError):
