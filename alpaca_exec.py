@@ -99,11 +99,22 @@ class AlpacaOptionsExecutor:
         return self._call("POST", "/orders", body)
 
     def place(self, rec) -> "ExecResult":
-        """Single-leg = one order; multi-leg = per-leg (the emergency lane
-        legs in — the primary venue stays atomic)."""
+        """Single-leg = one order; multi-leg = per-leg with the BUY wing
+        FIRST (D269, 2026-12-09: as the PRIMARY venue the per-leg lane
+        broke every spread — the sell leg went out uncovered first and the
+        account rejected it ("not eligible to trade uncovered"); the whole
+        bread-and-butter class died in one line). The buy legs open the
+        defined-risk wing BEFORE the sell leg is placed: the venue sees a
+        COVERED short, and a partial-fill race leaves us holding the long
+        wing (the defined-risk side), never a naked short. The atomic
+        combo order is the Wednesday enhancement; the ordering is the
+        fail-safe now."""
         import james_exec as je
         legs = [l for l in (getattr(rec, "legs", None) or [])
                 if getattr(l, "strike", None)]
+        # the buy side first — the covered ordering (D269)
+        legs.sort(key=lambda l: (0 if str(getattr(l, "action", "") or
+                                          "").lower()[:1] == "b" else 1))
         if not legs:
             return je.ExecResult(ok=False, venue=self.venue,
                                  reason="no legs on record")
@@ -179,6 +190,12 @@ class AlpacaOptionsExecutor:
             return je.ExecResult(ok=False, venue=self.venue,
                                  reason="no legs to close")
         ids, errs = [], []
+        # D269: the covered ordering on the EXIT side too — the buy-back
+        # of the short wing FIRST (the cover), the sell of the long wing
+        # after. The message-order exit would send the naked sell first.
+        legs = sorted(legs, key=lambda l: (
+            0 if str((l.get("action") if isinstance(l, dict) else l[2])
+                     or "").lower()[:1] == "s" else 1))
         for l in legs:
             if isinstance(l, dict):
                 k, r, a = l.get("strike"), l.get("right"), l.get("action")

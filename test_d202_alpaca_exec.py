@@ -57,10 +57,12 @@ class _Rec:
 
 
 res = ex.place(_Rec())
+# D269: the covered ordering — the BUY wing opens first (the venue
+# sees a covered short; the message order would send the naked sell)
 check("D202: a 2-leg spread submits per-leg with the right OCC symbols",
       res.ok and len(SENT) == 2
-      and SENT[0][2]["symbol"] == "GS261201C07350000"
-      and SENT[0][2]["side"] == "sell" and SENT[1][2]["side"] == "buy",
+      and SENT[0][2]["symbol"] == "GS261201C07365000"
+      and SENT[0][2]["side"] == "buy" and SENT[1][2]["side"] == "sell",
       str([(s[2].get("symbol"), s[2].get("side")) for s in SENT]))
 check("D202: the limit goes out at HIS credit (the D199 discipline)",
       abs(float(SENT[0][2]["limit_price"]) - 7.55) < 1e-9,
