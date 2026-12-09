@@ -5162,9 +5162,15 @@ def text_legs(text):
         return legs          # the shorthand IS the message's spread
     cur = "buy"
     for m in _re.finditer(
-            r"(sell|buy)|(?<![$\d])(\d{2,5})\s*([cp])\s*(?:/\s*([cp]))?", text or "", _re.I):
+            r"(sell|sold|buy|bought)|(?<![$\d])(\d{2,5})\s*([cp])\s*(?:/\s*([cp]))?",
+            text or "", _re.I):
         if m.group(1):
-            cur = "sell" if m.group(1).lower() == "sell" else "buy"
+            # D268 (2026-12-09, the d163 triage: "Sold 7200C n Bought 7210C"
+            # — his PAST-TENSE entry language missed the verb regex, the
+            # legs parsed with wrong sides, and the D263 snap then installed
+            # the wrong pair — the collision check went blind): the past
+            # forms are the same verbs (the D223 "understand his pattern").
+            cur = "sell" if m.group(1).lower() in ("sell", "sold") else "buy"
         elif m.group(2):
             strike = float(m.group(2))
             r1 = m.group(3).lower()
