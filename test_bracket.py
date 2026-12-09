@@ -21,6 +21,8 @@ def check(name, cond, why=""):
 jp.save_state = lambda st: None
 jp.ledger_row = lambda r: ROWS.append(r["event"])
 jp.push = lambda t, s: PUSHED.append(t)
+# the D252 weekend guard: the bracket fire tests are in-session
+jp.market_open_now = lambda: True
 jp.open_trade_bb = lambda card, mid, st: FIRED.append(
     (card["direction"], card.get("stop"), card.get("targets")))
 

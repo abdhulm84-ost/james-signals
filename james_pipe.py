@@ -5094,7 +5094,7 @@ def _TRADIER():
     if _TRADIER_INST is None:
         if _is_test_run():          # D132: never build a live executor in tests
             _TRADIER_INST = _TestTradier()
-            return _venue_conformance(_TRADIER_INST)
+            return _TRADIER_INST   # the contract is for LIVE venues (D265)
         # D202 (2026-12-01): the VENUE SWITCH — the Alpaca paper failover
         # (options level 3, $100k options BP, the user's backup when
         # Tradier refuses). One config key: "option_venue": "alpaca".
@@ -5114,7 +5114,7 @@ def _TRADIER():
             _TRADIER_INST = TradierExecutor(TradierConfig.load(tradier_env()))
         except Exception:
             _TRADIER_INST = TradierExecutor(None)
-    return _venue_conformance(_TRADIER_INST)
+    return _TRADIER_INST if _is_test_run() else _venue_conformance(_TRADIER_INST)
 
 
 def text_legs(text):
