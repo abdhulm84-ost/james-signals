@@ -3134,6 +3134,30 @@ def entry_language(text):
                           text or "", re.I))
 
 
+def is_profit_report(text):
+    """D272 (2026-12-10, msg 5039): a P/L REPORT is a STATUS — the profit-side
+    twin of the D193 loss-report guard. "Nearly 4.5K in each Prop account, we
+    made 2k last night an more with ES Long today after Reverse Buy" rode the
+    "Reverse Buy" REFERENCE phrase (the setup's name) into the entry gate and
+    died as 'entry signal but no instrument' — while the message is pure
+    bookkeeping. The class states a RESULT in the past/stative tense; the
+    prop-firm flavour ("N in each Prop account") is score-only per the user
+    (never a trade). The imperative commands ('book gains', 'take 50%') are
+    exits and must never match — the subject+past form is the line."""
+    t = text or ""
+    if re.search(r"\b(?:we|i|they|he|she)\s+(?:made|won|collected|booked|"
+                 r"lost)\b", t, re.I):
+        return True
+    if re.search(r"\bmade\s+(?:\w+\s+)?gains?\b|\bgains?\s+made\b", t, re.I):
+        return True
+    if re.search(r"\btotal\s+p\s*/?\s*l\b|\bp\s*/?\s*l\s*[:=]?\s*\$?-?[\d,.]+",
+                 t, re.I):
+        return True
+    if re.search(r"\d[\d,.]*\s*[kK]?\b[^.\n]{0,40}\baccount\b", t):
+        return True
+    return False
+
+
 def predictive_entry(text):
     """D180: predictive gain-talk that NAMES strikes and issues no command is
     not an entry now (msg 4698: 'we can make nice gains on 40/60 bear calls
@@ -4173,6 +4197,10 @@ def _merge_img_into_card(card, fields):
         card["instrument"] = fields["underlying"]
     if fields.get("message_on_image") and not card.get("message_on_image"):
         card["message_on_image"] = fields["message_on_image"]
+    # D275 (2026-12-10): the fill-lag doctrine — a POSTED FILL means the
+    # entry moment has passed; the message scores, never trades.
+    if fields.get("filled"):
+        card["img_fill"] = True
     if fields.get("pct") is not None:
         card["pct_actual"] = fields["pct"]
     if fields.get("account"):
@@ -4771,6 +4799,23 @@ def james_outcome_row(msg_id, p, norm, text, st=None):
         log(f"outcome row failed msg {msg_id}: {type(e).__name__}: {e}")
 
 
+def _record_fill_ticket(f, st):
+    """D274 (2026-12-10): record a FILL TICKET's per-leg qty (the ticket is
+    the primary fill evidence — the D255 doctrine). A later positions
+    snapshot reconciles its qty column against these fills; a disagreement
+    is surfaced, never silent. Ticket-shaped only: the image carries a fill
+    price and no positions table."""
+    if not (f.get("fill_price") is not None and f.get("qty")
+            and not f.get("positions")):
+        return
+    key = str(((f.get("underlying") or "").upper(),
+               str(f.get("expiry") or "")[:10],
+               tuple(sorted(float(x) for x in (f.get("strikes") or [])
+                            if x))))
+    fills = st.setdefault("fill_tickets", {})
+    fills[key] = float(fills.get(key) or 0) + abs(float(f.get("qty")))
+
+
 def portfolio_capture(f, msg_id, st):
     """PORTFOLIO SCREENSHOT = BOOK SNAPSHOT (user: 'I need a way to capture all
     these'). Every row on a positions screen (structure, strikes, expiry, qty,
@@ -4870,9 +4915,26 @@ def portfolio_capture(f, msg_id, st):
                     p.qty = p.qty_remaining = qty
             if pnl is not None:
                 p.marks.append({"ts": st_ts, "pnl": pnl, "src": "portfolio"})
-            captured.append("%s %g/%g x%s%s" % (
+            # D274: the fill-ticket reconciliation — the ticket is the
+            # primary fill evidence; a disagreement with the positions
+            # table is ALWAYS surfaced, never silent (the qty column is
+            # the one vision parse the review keeps second-guessing).
+            _qnote = ""
+            try:
+                _tkey = str((under, str(e.get("expiry") or "")[:10],
+                             tuple(sorted(float(x) for x in strikes if x))))
+                _tf = float((st.get("fill_tickets") or {}).get(_tkey) or 0)
+                if _tf and qty is not None and abs(_tf - abs(float(qty))) > 0.5:
+                    _qnote = (" [qty note: table %s vs fill-tickets %g — "
+                              "adds or a column misread; verify]"
+                              % (qty, _tf))
+                    log(f"msg {msg_id}: qty reconcile {under}: table {qty} "
+                        f"vs fill tickets {_tf:g}")
+            except Exception:
+                pass
+            captured.append("%s %g/%g x%s%s%s" % (
                 under or "?", strikes[0], strikes[-1], qty,
-                f" ${pnl:+,.0f}" if pnl is not None else ""))
+                f" ${pnl:+,.0f}" if pnl is not None else "", _qnote))
             ledger_row({"event": "SNAPSHOT", "msg_id": msg_id,
                         "instrument": under, "qty": qty,
                         "targets": f"{strikes[0]:g}/{strikes[-1]:g}",
@@ -4969,9 +5031,9 @@ def text_levels(text):
     out = []
     for m in re.finditer(r"(\d{4,5}(?:\.\d+)?)\s+is\s+(?:a\s+)?"
                          r"(?:very\s+|strong\s+|major\s+|key\s+|important\s+)?"
-                         r"(target|bottom|top|support|resistance)\b", t, re.I):
+                         r"(target|bottom|top|support|resistance)s?\b", t, re.I):
         out.append((float(m.group(1)), m.group(2).lower()))
-    for m in re.finditer(r"\b(target|bottom|top|support|resistance)\s+is\s+"
+    for m in re.finditer(r"\b(target|bottom|top|support|resistance)s?\s+is\s+"
                          r"(?:the\s+)?(\d{4,5}(?:\.\d+)?)", t, re.I):
         out.append((float(m.group(2)), m.group(1).lower()))
     for m in re.finditer(r"\b(?:breaks?|breaking|breakdown below)\s+"
@@ -4979,11 +5041,25 @@ def text_levels(text):
         out.append((float(m.group(1)), "break_trigger"))
     # 'N target again' / 'N resistance' — bare number directly before the role
     for m in re.finditer(r"(\d{4,5}(?:\.\d+)?)\s+(?:is\s+)?(?:the\s+)?"
-                         r"(target|resistance|support)\b", t, re.I):
+                         r"(target|resistance|support)s?\b", t, re.I):
         out.append((float(m.group(1)), m.group(2).lower()))
     for m in re.finditer(r"(\d{4,5}(?:\.\d+)?)\s+next\s+"
-                         r"(target|stop|support|resistance)", t, re.I):
+                         r"(target|stop|support|resistance)s?\b", t, re.I):
         out.append((float(m.group(1)), "next_" + m.group(2).lower()))
+    # D273 (2026-12-10, msg 5040 'A+ Long with SPX, 7290 and 7300 targets'):
+    # the targets LADDER — the numbers beside the (plural) 'targets' word.
+    # The premium ladders ('Targets $4/5/6.6') carry 1-3 digit numbers and
+    # never match the 4-5 digit level gate below.
+    for m in re.finditer(
+            r"((?:\d{4,5}(?:\.\d+)?)(?:\s*(?:,|and|/)\s*\d{4,5}(?:\.\d+)?)*)"
+            r"\s+targets?\b", t, re.I):
+        for n in re.findall(r"\d{4,5}(?:\.\d+)?", m.group(1)):
+            out.append((float(n), "target"))
+    for m in re.finditer(
+            r"targets?\s*[:=]?\s*((?:\$?\d{4,5}(?:\.\d+)?)"
+            r"(?:\s*(?:,|and|/)\s*\$?\d{4,5}(?:\.\d+)?)*)", t, re.I):
+        for n in re.findall(r"\d{4,5}(?:\.\d+)?", m.group(1)):
+            out.append((float(n), "target"))
     for m in re.finditer(r"\b(above|below)\s+(\d{4,5}(?:\..\d+)?)", t, re.I):
         out.append((float(m.group(2)), m.group(1).lower()))
     # futures ladder: 'S1:$28620' / 'R2: $29050' (dollar sign optional)
@@ -7529,7 +7605,7 @@ def load_env():
 
 CARD_KEYS = ("instrument", "direction", "action", "entry", "stop", "targets",
              "confidence", "horizon", "option", "trim", "spread", "rationale", "qty",
-             "expiry", "pct_actual", "message_on_image")
+             "expiry", "pct_actual", "message_on_image", "img_fill")
 ACTIONS = ("entry", "exit", "update", "none")
 
 LINKY = re.compile(r"zoom\.us|youtu\.be|youtube\.com|t\.me/|https?://", re.I)
@@ -7714,6 +7790,11 @@ def validate_card(card, text=""):
                 card["targets"] = list(_tc["targets"])
         elif any(len(str(x)) >= 4 for x in _ts):
             instrument = "SPX"      # bare 4-5 digit strikes are an index signal
+        elif is_profit_report(text):
+            # D272: a P/L report is bookkeeping, not an entry — the
+            # instrument demand never fires on it (the act-route below
+            # classifies it claim-side; the claim lanes already scored it)
+            pass
         else:
             # no command+content path: a REAL entry must name an instrument
             return False, "entry signal but no instrument", None
@@ -10750,6 +10831,14 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
                         card["img_credit"] = f.get("credit")
                     if f.get("qty"):
                         card["img_qty"] = abs(float(f.get("qty")))
+                    # D274 (2026-12-10, the 5043/5045 qty question): a FILL
+                    # TICKET is the primary fill evidence (the D255 "ticket
+                    # image wins" doctrine) — recorded so a later positions
+                    # snapshot reconciles against it.
+                    try:
+                        _record_fill_ticket(f, st)
+                    except Exception:
+                        pass
                     msg_img = (f.get("message_on_image") or "").strip()
                     lvls = f.get("chart_levels") or []
                     if (msg_img and msg_img.lower() not in (text or "").lower()) or lvls:
@@ -10894,6 +10983,19 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
     # of a message already traded) — never re-enter it as a single (3883/3885)
     _ticket_open = ("TO OPEN" in _moi_u and _moi_u.count("TO OPEN") < 2
                     and bool(norm.get("option") or norm.get("spread")))
+    # D275 (2026-12-10, the user: "when he posted already the entry ... it
+    # is not correct to predict the entry as the time has passed"): a
+    # COMPLETED FILL is the fill-lag class — the entry moment is gone; the
+    # message SCORES (the shadow/claim/scorecard record) and never trades.
+    # An UN-filled 'TO OPEN' ticket stays order evidence (the entry moment
+    # can still be captured at his price, fill-or-nothing).
+    _fill_done = bool(norm.get("img_fill")
+                      or re.search(r"\bFILLED\b", _moi_u))
+    if _fill_done:
+        if _ticket_open:
+            log(f"msg {msg_id}: fill-lag class (the fill is posted) — "
+                f"score-only, the entry moment passed (D275)")
+        _ticket_open = False
     # a level map is context, not a trade — capture it before any action logic
     if is_map_message(text):
         map_record(norm, msg_id, text, st)
@@ -10934,6 +11036,13 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
     # gate; only a real order ticket ('TO OPEN') may override. The branch
     # still classifies it as narrative and keeps its D119 lifecycle comment.
     if ((norm.get("_pct_status") and not _ticket_open)
+            # D272: the P/L report is the profit-side twin of the D193
+            # loss-report class — bookkeeping never trades ('we made 2k ...
+            # after Reverse Buy' rode the reference phrase into the gate)
+            or (is_profit_report(text) and not _ticket_open)
+            # D275: the fill-lag class scores only — the fill is posted,
+            # the entry moment has passed (exits still routed above)
+            or _fill_done
             or (plan_deferred(text) and not entry_language(text))
             or predictive_entry(text)
             or not (entry_language(text) or has_tradeable_content(text)
