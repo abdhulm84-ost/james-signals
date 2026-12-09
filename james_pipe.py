@@ -5018,6 +5018,9 @@ class _TestTradier:
     def order_quantity(self, *a, **k):
         return None
 
+    def quote_stock(self, *a, **k):
+        return None
+
 
 def _venue_exec(t):
     """D214 (2026-12-02): the per-trade venue — the close/status/cancel
@@ -5063,12 +5066,34 @@ def _close_status(t):
     return _tradier_close_status(oid)
 
 
+# D265 (2026-12-09): the venue conformance contract — the pipe calls all
+# of these on its executor; a venue missing ANY of them must fail LOUDLY
+# at construction, never surface as a silent (None, None) week of
+# invisible fills (the D262 lesson: the Alpaca failover was wired
+# WRITE-only and the missing order_fill hid behind the swallow).
+_VENUE_IFACE = ("place", "place_stock", "close", "cancel",
+                "order_fill", "order_quantity", "quote_stock")
+
+
+def _venue_conformance(ex):
+    missing = [m for m in _VENUE_IFACE if not callable(getattr(ex, m, None))]
+    if missing:
+        msg = (f"VENUE CONFORMANCE: {type(ex).__name__} is missing "
+               f"{missing} — refusing to trade on a blind venue (D265)")
+        try:
+            log("🚨 " + msg)
+        except Exception:
+            pass
+        raise RuntimeError(msg)
+    return ex
+
+
 def _TRADIER():
     global _TRADIER_INST
     if _TRADIER_INST is None:
         if _is_test_run():          # D132: never build a live executor in tests
             _TRADIER_INST = _TestTradier()
-            return _TRADIER_INST
+            return _venue_conformance(_TRADIER_INST)
         # D202 (2026-12-01): the VENUE SWITCH — the Alpaca paper failover
         # (options level 3, $100k options BP, the user's backup when
         # Tradier refuses). One config key: "option_venue": "alpaca".
@@ -5076,7 +5101,9 @@ def _TRADIER():
             try:
                 import alpaca_exec
                 _TRADIER_INST = alpaca_exec.AlpacaOptionsExecutor()
-                return _TRADIER_INST
+                return _venue_conformance(_TRADIER_INST)
+            except RuntimeError:
+                raise         # D265: a blind venue is NOT a failover trigger
             except Exception:
                 pass          # fail-safe: fall through to Tradier
         from james_exec import TradierExecutor, TradierConfig
@@ -5086,7 +5113,7 @@ def _TRADIER():
             _TRADIER_INST = TradierExecutor(TradierConfig.load(tradier_env()))
         except Exception:
             _TRADIER_INST = TradierExecutor(None)
-    return _TRADIER_INST
+    return _venue_conformance(_TRADIER_INST)
 
 
 def text_legs(text):
