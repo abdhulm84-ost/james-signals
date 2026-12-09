@@ -2657,6 +2657,7 @@ def open_option_trade(card, msg_id, st, text=None):
         ex = _TRADIER().place(_rec)
         if ex.ok:
             t["order_id"], t["status"] = ex.order_id, "open_tradier"
+            _place_tpo(t, st)
             t["fill_note"] = ex.reason
             log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
             # FILL VERIFICATION: acceptance is not a fill (AEHR was rejected and
@@ -9265,6 +9266,7 @@ def manage_once(st):
                 su = (st_o or "").upper()
                 if "FILL" in su:
                     t["status"] = "open_tradier"
+                    _place_tpo(t, st)
                     _sig_e = t.get("entry")  # D139: signal, before rebase overwrites
                     rebase_levels(t, fill)
                     t["fill_note"] = f"entry filled on recheck @ {fill}"
@@ -9307,6 +9309,7 @@ def manage_once(st):
                                 _sa, _fa = None, None
                             if _sa and "FILL" in str(_sa).upper() and _fa:
                                 t["status"] = "open_tradier"
+                                _place_tpo(t, st)
                                 _sig2 = t.get("entry")
                                 rebase_levels(t, _fa)
                                 t["fill_note"] = (f"entry filled on recheck "
@@ -9633,6 +9636,7 @@ def manage_once(st):
                     if still_filled:
                         _f = fill_after or fill
                         t["status"] = "open_tradier"
+                        _place_tpo(t, st)
                         rebase_levels(t, _f)
                         if not t.get("stop"):
                             _fs = synth_spread_stop(t.get("legs") or [], t.get("entry"))
@@ -9677,6 +9681,7 @@ def manage_once(st):
                     save_state(st)
                     continue
                 t["status"] = "open_tradier"
+                _place_tpo(t, st)
                 _sig_e = t.get("entry")      # D139: signal, before rebase overwrites
                 rebase_levels(t, fill)
                 # D82: a spread that filled without a known credit (image-only,
@@ -11166,6 +11171,49 @@ def execute_exit_action(ea, matched, norm, msg_id, st):
             close_trade(t, price, f"exit[{ea.kind.value}] (msg {msg_id})", st)
 
 
+def _place_tpo(t, st):
+    """D266 (2026-12-09, the user binding HIS rule — msg 4987: "If we take
+    any Overnight, pl create Limit orders at 20% gains so we dont miss
+    booking gains"): every filled entry carries a PRE-PLACED take-profit
+    at +20% — the booking becomes an order, not a hope. The TL4973/TL4991
+    class (two exits missed to invisible fills, ~$1,100 paper) is the
+    exact disease; his own rule is the cure. The credit spreads buy back
+    at 0.8x the credit; the longs sell at 1.2x the entry. One placement
+    per trade (the _tpo guard); the stops and his exit messages keep full
+    precedence (they close sooner if they fire)."""
+    if t.get("_tpo") or str(t.get("status")) != "open_tradier":
+        return
+    try:
+        entry = float(t.get("entry") or 0)
+    except (TypeError, ValueError):
+        return
+    if not entry:
+        return
+    legs = t.get("legs") or []
+    px = round(entry * (0.8 if legs else 1.2), 2)
+    try:
+        ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
+                              limit_price=px)
+    except Exception as e:
+        log(f"D266 TPO place failed {t.get('id')}: {e}")
+        return
+    t["_tpo"] = True
+    t["tpo_px"] = px
+    try:
+        t["tpo_id"] = getattr(ex, "order_id", None)
+    except Exception:
+        t["tpo_id"] = None
+    t["fill_note"] = (t.get("fill_note") or "") + f" | TPO {px:g} (D266)"
+    ledger_row({**t, "event": "ORDER",
+                "reason": (f"take-profit resting at {px:g} "
+                           f"(D266, his +20% rule)")})
+    log(f"D266 TPO {t.get('id')}: {px:g} resting (the +20% book)")
+    try:
+        save_state(st)
+    except Exception:
+        pass
+
+
 def _reconcile_resting_fills(st):
     """D264 (2026-12-09, the TL4991 chain: his "book gains" command found
     "nothing open" TWICE while the position was REAL — its fill was
@@ -11209,6 +11257,7 @@ def _reconcile_resting_fills(st):
                 ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
                 log(f"D264 reconcile {t.get('id')}: filled @ {fill} "
                     f"(the exit door made it visible)")
+                _place_tpo(t, st)
                 break
     try:
         save_state(st)
