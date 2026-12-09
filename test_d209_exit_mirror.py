@@ -85,7 +85,15 @@ def run(text, book):
 
 
 # ---- 1. the option-A carve: the pending mirror dies ------------------------
-st = run("Pl book gains on SPX Bear calls", {"M1": dict(PEND)})
+# D209 needs a MIRROR = the SAME structure+expiry resting behind the CLOSED
+# play (D237: a different-structure rest is a separate play and stays), and
+# the sweep is an IN-SESSION act (D243: after-hours a rest is a standing
+# order for the open — a recap never sweeps it). The contract: exit closes
+# the filled play and cancels its mirror at the venue, booking zero.
+jp.market_open_now = lambda: True
+MIRROR = dict(PEND, legs=[[7335.0, "call", "sell"], [7350.0, "call", "buy"]])
+st = run("Pl book gains on SPX Bear calls",
+         {"F1": dict(FILLED), "M1": dict(MIRROR)})
 check("D209: his exit CANCELS the pending mirror (the venue order)",
       CANCELLED == ["ORD1"], str(CANCELLED))
 check("D209: the mirror books zero (the TL4762 outcome)",

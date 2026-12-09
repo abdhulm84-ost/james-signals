@@ -76,6 +76,10 @@ jp._TRADIER_INST = _FE()
 jp.handle_exit_update = lambda act, norm, mid, st, text: EXITS.append(mid)
 jp.us_today = lambda: datetime.date(2026, 11, 17)
 jp.us_session_for_today = lambda: datetime.date(2026, 11, 17)
+# D40 clock-pin family: the session reads OPEN — the fresh 'for today' entry
+# models an in-session arrival (D238 parks the 0DTE only after the bell).
+# The stale cases park at the D56 gate long before this matters.
+jp.market_open_now = lambda: True
 
 TXT = "Sell SPX 7520C n Buy 7530C n collect $510 for today"
 

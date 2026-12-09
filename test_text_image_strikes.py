@@ -4,8 +4,12 @@ msg 3738: the text said "Sell 7600p n buy 7590p", the filled-order ticket in the
 image said 7600/7610. The pipeline traded the TEXT — a different spread, 10
 points away, booked at -525. The image is what the broker actually filled.
 Park on a disagreement rather than trade a structure nobody ordered.
+D206: the qty/credit field guards run AFTER the date gate, so these fixtures
+state their contract (a dated message — the D40 runtime-clock pattern).
 Run: python test_text_image_strikes.py   (exit 0 = green)
 """
+import datetime as _dt
+
 import james_pipe as jp
 
 FAILS = []
@@ -44,7 +48,11 @@ class _F:
 
 jp._TRADIER_INST = _F()
 
-TXT = "Sell 7600p n buy 7590p for 11/3 & collect $475"
+# D40 clock family: pin the fixture dates to the runtime clock — a hardcoded
+# "for 11/3" ages into the D228 far-park and the field guards lose coverage.
+_FUTD = jp.us_today() + _dt.timedelta(days=3)
+FUT_TXT = f"{_FUTD.month}/{_FUTD.day}"
+TXT = f"Sell 7600p n buy 7590p for {FUT_TXT} & collect $475"
 
 
 def run(img, credit=None, img_qty=None, qty=7, txt=TXT):
@@ -87,7 +95,9 @@ check("ticket with extra legs passes (text is a subset)",
 p, legs = run([7600.0, 7610.0], credit=4.75, img_qty=7, qty=7)
 check("3738: strikes disagree -> parked", bool(p) and not PLACED, str(p))
 
-T2 = "Sell spx 7470p n buy 7460p n collect $380"
+# the 3843 family: stated contract too — the D77 qty-exceeds guard lives
+# after the D206 date gate, so a date-less fixture never reaches it
+T2 = f"Sell spx 7470p n buy 7460p n collect $380 for {FUT_TXT}"
 p, legs = run([7460.0, 7450.0], credit=4.1, img_qty=6, qty=1, txt=T2)
 check("3843: strikes+credit+qty disagree -> parked", bool(p) and not PLACED, str(p))
 

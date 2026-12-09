@@ -65,10 +65,29 @@ def main():
     jp._load_book = lambda: jp.Book()
     jp._save_book = lambda b: None
     jp._under_quote = lambda u: 7312.0
-    jp.spread_credit_mid = lambda *a, **k: 6.2
+
+    def _stub_mid(*a, **k):
+        # the golden's r-flyR refusal rode a BROKEN quote (signals.csv:
+        # "late: market -11.87 vs his 6.8 (275% unfavourable)") — model that
+        # contract's golden input so the in-session D198 gate reproduces the
+        # golden's no-order outcome; every other contract reads 6.2
+        try:
+            legs = a[2] if len(a) > 2 else []
+            ks = {float(l.get("strike") if isinstance(l, dict) else l[0])
+                  for l in (legs or [])}
+            if {7715.0, 7725.0, 7735.0} <= ks:
+                return -11.87
+        except Exception:
+            pass
+        return 6.2
+
+    jp.spread_credit_mid = _stub_mid
     jp.spread_mark = lambda t: 6.2
     jp._tradier_close_status = lambda oid: ("pending", None)
-    jp.market_open_now = lambda: False
+    # the golden messages arrived IN SESSION (the clock below already says
+    # 120 mins to the bell) — D243 keys the late-refusal gate on this, so a
+    # shut stub made in-session golden refusals replay as after-hours orders
+    jp.market_open_now = lambda: True
     jp.us_session_for_today = lambda: __import__("datetime").date(2026, 11, 30)
     jp.us_today = lambda: __import__("datetime").date(2026, 11, 30)
     jp._mins_to_bell = lambda: 120

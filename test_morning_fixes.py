@@ -91,11 +91,11 @@ def place(text, qty, mid="901"):
 
 
 q55 = place("Sell 7560C n Buy 7570C n collect $550 to $560 for today", 6)
-# D72: qty 1 is the hard ceiling until a band graduates, so the
-# quality-halving path also lands on 1 (3 clamped to 1).
-check("0.55 credit/width halves qty 6 -> 3, capped at 1", q55 == 1, str(q55))
+# D218: the stated 6 clamps to the 3-lot ceiling first, then the quality
+# halving bites AT the 0.55 boundary -> 1 lot on the order.
+check("0.55 credit/width halves the capped 3 -> 1 (D218)", q55 == 1, str(q55))
 q56 = place("Sell 7560C n Buy 7570C n collect $560 to $570 for today", 6, "902")
-check("0.56 keeps full size but capped at 1", q56 == 1, str(q56))
+check("0.56 keeps full size, capped at the 3-lot ceiling (D218)", q56 == 3, str(q56))
 
 print(("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED"))
 raise SystemExit(0 if not FAILS else 1)

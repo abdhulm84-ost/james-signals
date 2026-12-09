@@ -11,6 +11,7 @@ import james_pipe as jp
 
 FAILS = []
 PLACED = []
+ROWS = []
 
 
 def check(name, cond, why=""):
@@ -21,7 +22,7 @@ def check(name, cond, why=""):
 
 jp.save_state = lambda st: None
 jp.push = lambda t, s: None
-jp.ledger_row = lambda r: None
+jp.ledger_row = lambda r: ROWS.append(r)
 jp.park_signal = lambda c, m, t, w: None
 jp._listed = lambda *a: (True, False, None)
 jp.spread_credit_mid = lambda u, e, l: None
@@ -52,8 +53,9 @@ CALL_DEBIT = [{"action": "buy", "strike": 7570, "right": "call"},
               {"action": "sell", "strike": 7580, "right": "call"}]
 
 
-def run(text, brain_dir, legs):
+def run(text, brain_dir, legs, want_row=False):
     PLACED.clear()
+    ROWS.clear()
     jp.hermes_parse = lambda t, photo=None: {
         "instrument": "SPX500", "direction": brain_dir, "action": "entry",
         "entry": None, "stop": None, "targets": [], "confidence": 50,
@@ -61,17 +63,26 @@ def run(text, brain_dir, legs):
         "spread": {"type": "credit", "legs": legs}, "option": None}
     jp.process_message(text, "x", 0, None,
                        {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0})
+    if want_row:
+        # record-only path (the 3284 wording is D180 predictive — it never
+        # places); the ECONOMICS direction must still be on that row (the
+        # trailing SILENT guard row carries no direction by design)
+        return next((r.get("direction") for r in reversed(ROWS)
+                     if r.get("event") == "PREDICTION"), None)
     return PLACED[0].direction if PLACED else None
 
 
-# the exact 3284 wording: no verb, no strikes that are legs, brain says long
-check("3284 text + bull put -> short",
-      run("SPX moved over 7665+ and SNDK also moving up well, we should make gains with bot",
-          "long", BULL_PUT) == "short")
+# the 3284-style wording: no verb, no strikes that are legs, brain says long.
+# Under D180/D206 this wording lands as a PREDICTIVE record (never an order);
+# the direction contract — economics beats the brain label — holds on the row.
+check("3284 text + bull put -> short (on the record)",
+      run("SPX moved over 7665+ and SNDK also moving up well, we should make "
+          "gains with bot for 12/12",
+          "long", BULL_PUT, want_row=True) == "short")
 check("narrative + bear call -> short",
-      run("market looks heavy here", "long", BEAR_CALL) == "short")
+      run("market looks heavy here for 12/12", "long", BEAR_CALL) == "short")
 check("narrative + call debit -> stays long",
-      run("market looks heavy here", "long", CALL_DEBIT) == "long")
+      run("market looks heavy here for 12/12", "long", CALL_DEBIT) == "long")
 # D193 (2026-12-01): the OLD expectation ("still trades") is exactly the
 # policy the 4809 incident overturned — a status message never opens, even
 # when it names real strikes. The doctrine: a wrong trade is worse than a

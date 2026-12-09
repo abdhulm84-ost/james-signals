@@ -1,4 +1,5 @@
-"""test_d151_expiry.py — a guessed expiry must be LOUD; resend conflicts louder.
+"""test_d151_expiry.py — a guessed expiry never trades (D206); resend
+conflicts alarm loudly.
 
 The incident (TL4567, 2026-11-23): an image-only message had NO visible
 expiry (the date line was cut off), the vision returned null, and the
@@ -9,7 +10,8 @@ while his real 11/24 contract settled a winner.
 
 Three layers (all alert-class, none destructive):
   1. the image prompt: NEVER guess a cut-off date (james_images.py)
-  2. the fallback: push + ledger + norm['expiry_guessed'] on every guess
+  2. D206: the no-date fallback PARKS — the guess is loud and REFUSED,
+     never booked (a wrong trade is worse than a missed one)
   3. a re-send carrying an explicit text expiry different from the booked
      one: ⚠️ EXPIRY CONFLICT alarm
 
@@ -67,8 +69,10 @@ def fresh_st():
             "shadow": {}}
 
 
-# ---- 2. fallback guess is loud -------------------------------------------
-# an image-style message: no text date, no brain expiry -> next-Friday guess
+# ---- 2. the fallback guess is REFUSED (D206), never booked ---------------
+# an image-style message: no text date, no brain expiry -> the next-Friday
+# guess is a wrong-contract risk and the entry PARKS (the D221 session
+# context is pinned shut above, so the guess path is what runs).
 nf = str(jp.next_friday(jp.us_today()))
 PUSHES.clear(); LEDGER.clear()
 norm = {"instrument": "SPX", "direction": "short", "entry": 8.0,
@@ -77,13 +81,13 @@ norm = {"instrument": "SPX", "direction": "short", "entry": 8.0,
 st = fresh_st()
 jp.open_multileg_tradier(dict(norm), "Sell SPX 7290C n Buy 7305C and collect $800",
                          "9801", st)
-check("D151: next-Friday fallback pushes ⚠️ EXPIRY GUESSED",
-      any("EXPIRY GUESSED" in p for p in PUSHES), str(PUSHES[-1:]))
-check("D151: the guess is recorded in the ledger",
+check("D206: the date-less fallback PARKS — the guess never trades",
+      any("PARKED" in p and "D206" in p for p in PUSHES) and not PLACED,
+      str(PUSHES[-1:]))
+check("D151: the refused guess is recorded in the ledger",
       any(r.get("event") == "EXPIRY_GUESS" for r in LEDGER))
-check("D151: booked expiry is the guess (%s)" % nf,
-      any((v.get("expiry") or "").startswith(nf)
-          for v in st.get("open", {}).values()), str(list(st.get("open", {}))))
+check("D206: nothing is booked — the %s guess is not a position" % nf,
+      not st.get("open"), str(list(st.get("open", {}))))
 
 # a text date present -> NO guess alert
 PUSHES.clear(); LEDGER.clear()

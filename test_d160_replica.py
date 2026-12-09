@@ -9,8 +9,8 @@ D160: one cheap wing per short leg ('Selling QQQ 635C n 636C' -> sell 635C,
 sell 636C, buy 638C, buy 639C at W=3). The pair becomes two verticals; the
 loss cap is (2*W - net_credit) x 100. The order limit is repriced to the
 replica's own chain mid (his collect prices the naked pair, not the winged
-one); no chain mid -> the D158 refusal stands. replica_of keeps re-send
-dedupe working across the synthetic legs.
+one); no chain mid -> the D158 refusal stands. replica_of keeps the D219
+re-send/ADD match working across the synthetic legs.
 
 Run: python test_d160_replica.py   (exit 0 = green)
 """
@@ -170,7 +170,7 @@ jp.open_multileg_tradier(
 check("D160: 3 sells (6 legs with wings) still refuse — venue takes 4",
       not PLACED and any("NAKED PACKAGE" in p for p in PUSHES), str(PUSHES[:1]))
 
-# ---- 4. re-send of a booked replica must not open a twin --------------------
+# ---- 4. re-send of a booked replica: the D219 ADD, never a twin -------------
 PLACED.clear(); PUSHES.clear(); LEDGER.clear()
 _exp = str(jp._signal_expiry(None, "for today", asof=None))
 st2 = {"seen_msg": {}, "closed": {}, "alerts_today": 0, "shadow": {},
@@ -185,8 +185,12 @@ jp.open_multileg_tradier(
            {"action": "sell", "strike": 636.0, "right": "call"}]),
     "Selling QQQ 635C n 636C and collecting $170 and $110 for today",
     "9806", st2)
-check("D160: a re-send matches replica_of — no twin opened",
-      not PLACED and any(r.get("event") == "RESEND" for r in LEDGER),
+# D219 (2026-12-03): a fresh re-call of a structure we hold is his scale-in —
+# the replica_of signature matches the 2-sell text to the booked pair, the ADD
+# merges into TL9805 and no second position ever opens.
+check("D160: a re-send matches replica_of and ADDS — no twin opened",
+      len(PLACED) == 1 and len(st2["open"]) == 1
+      and any("ADD" in str(r.get("reason", "")) for r in LEDGER),
       str((len(PLACED), LEDGER[-2:])))
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")

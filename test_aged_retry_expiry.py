@@ -52,12 +52,12 @@ check("qty: ambiguity resolves to 1 lot",
       jp.resolve_qty(None, None, "") == 1, str(jp.resolve_qty(None, None, "")))
 check("qty: an unparseable value still yields 1",
       jp.resolve_qty("abc") == 1, str(jp.resolve_qty("abc")))
-# D72 (user rule 2026-11-17): qty 1 is a HARD CEILING until a band graduates.
-# A stated size may never exceed it — that is the point of the cap.
-check("qty: a stated size is CAPPED at 1 until graduation",
-      jp.resolve_qty(4) == 1, str(jp.resolve_qty(4)))
-check("qty: even a stated 10 resolves to 1",
-      jp.resolve_qty(10) == 1, str(jp.resolve_qty(10)))
+# D218 (user rule 2026-12-04): the qty ceiling is 3 lots (CFG max_qty=3).
+# A stated size clamps to [1, 3] — never above the ceiling, never below 1.
+check("qty: a stated size clamps to the 3-lot ceiling (D218)",
+      jp.resolve_qty(4) == 3, str(jp.resolve_qty(4)))
+check("qty: even a stated 10 clamps to the 3-lot ceiling (D218)",
+      jp.resolve_qty(10) == 3, str(jp.resolve_qty(10)))
 
 # --- D86: the SINGLE-LEG path must also anchor on arrival -----------------
 # TL4399: "Sell QQQ 664P for today" sent Mon 02:19 UTC, parsed Tue 04:04.

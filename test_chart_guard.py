@@ -3,13 +3,22 @@
 The vision read chart annotations (7378, 57.7%, 1.16x, 7424.4, 64.0) as strikes
 and the broker answered "Undefined symbol". Against an index root every strike
 must sit in 0.5-1.5x spot.
+D206: a date-less message can never trade now, so these fixtures carry a
+STATED expiry (norm['expiry'] — the shot's date is evidence, test_d206) and
+the strike/root guards below are what is under test.
 Run: python test_chart_guard.py   (exit 0 = green)
 """
+import datetime as _dt
+
 import james_pipe as jp
 
 FAILS = []
 PARKS = []
 PLACED = []
+
+# D40 clock-pin family: the fixture expiry must stay future at any run time.
+_FUTD = jp.us_today() + _dt.timedelta(days=3)
+_FUT = _FUTD.isoformat()
 
 
 def check(name, cond, why=""):
@@ -24,6 +33,7 @@ jp.ledger_row = lambda r: None
 jp.park_signal = lambda c, m, t, w: PARKS.append(w)
 jp._listed = lambda *a: (True, True, None)
 jp._under_quote = lambda u: 7415.0
+jp.spread_credit_mid = lambda *a, **k: None   # no chain quote in this file
 
 
 class _F:
@@ -49,7 +59,8 @@ def place(strikes, mid="950"):
              "right": "call"} for i, s in enumerate(strikes)]
     norm = {"instrument": "SPXW", "direction": "short", "entry": 6.8,
             "spread": {"type": "credit", "legs": legs},
-            "confidence": 55, "horizon": "day", "rationale": "x", "qty": 1}
+            "confidence": 55, "horizon": "day", "rationale": "x", "qty": 1,
+            "expiry": _FUT}   # D206: the shot's date — no guessed contract
     jp.open_multileg_tradier(norm, "", mid,
                              {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0})
 
@@ -92,7 +103,7 @@ def run_root(inst, strikes, mid):
     jp.open_multileg_tradier(
         {"instrument": inst, "direction": "short", "entry": 5.4,
          "spread": {"type": "credit", "legs": legs}, "confidence": 50,
-         "horizon": "day", "rationale": "x"},
+         "horizon": "day", "rationale": "x", "expiry": _FUT},
         "", mid, {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0})
 
 

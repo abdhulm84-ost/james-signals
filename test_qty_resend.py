@@ -77,12 +77,14 @@ jp._TRADIER_INST = _FakeTradier()
 # ---- resolve_qty: ambiguity -> 1, image qty authoritative, clamped ----
 check("qty: no qty -> 1", jp.resolve_qty(None) == 1)
 check("qty: missing keys -> 1", jp.resolve_qty(None, "", "x") == 1)
-check("qty: image -6 -> 1 (D72 ceiling)", jp.resolve_qty(-6) == 1)
-check("qty: string '6' -> 1 (D72 ceiling)", jp.resolve_qty("6") == 1)
+# D218 (2026-12-03, user lifted the qty-1 ceiling): the standard size is
+# lots_per_trade (3) flat; a stated size wins within the ceiling.
+check("qty: image -6 -> 3 (D218 ceiling 3)", jp.resolve_qty(-6) == 3)
+check("qty: string '6' -> 3 (D218 ceiling 3)", jp.resolve_qty("6") == 3)
 check("qty: 0 -> 1", jp.resolve_qty(0) == 1)
-check("qty: 3.7 -> 1 (D72 ceiling applies to orders)", jp.resolve_qty(3.7) == 1)
+check("qty: 3.7 -> 3 (D218 ceiling applies to orders)", jp.resolve_qty(3.7) == 3)
 check("qty: 99 clamped to max_qty", jp.resolve_qty(99) == min(10, jp.CFG.get("max_qty", 10)))
-check("qty: first valid wins, capped at 1", jp.resolve_qty(None, 4) == 1)
+check("qty: first valid wins, capped at 3", jp.resolve_qty(None, 4) == 3)
 
 # ---- _legs_sig: dicts and book tuples identify the same structure ----
 parser_legs = [{"action": "sell", "strike": 7745.0, "right": "call"},
@@ -130,7 +132,7 @@ jp.open_multileg_tradier(norm2, f"Sell SPX 7745C n Buy 7755C n collect $345 for 
 check("multileg: ambiguous qty -> 1", PLACED and PLACED[0].qty == 1,
       f"got {PLACED[0].qty if PLACED else None}")
 
-# ---- duplicate re-send: same structure already OPEN -> ack, no second order ----
+# ---- D219 (2026-12-03): a FRESH re-call of an open structure is the ADD ----
 PLACED.clear()
 st3 = fresh_st()
 st3["open"]["TL1"] = {"id": "TL1", "instrument": "SPXW", "direction": "short",
@@ -138,15 +140,15 @@ st3["open"]["TL1"] = {"id": "TL1", "instrument": "SPXW", "direction": "short",
                       "legs": book_legs}
 jp.open_multileg_tradier(dict(norm), f"Sell SPX 7745C n Buy 7755C n collect $345 for {FUT_TXT}",
                          "903", st3)
-check("resend: NO second order", len(PLACED) == 0)
-check("resend: book unchanged (1 pos)", len(st3["open"]) == 1)
+check("resend: D219 fresh re-call = the ADD (1 order)", len(PLACED) == 1)
+check("resend: no twin opened (1 pos)", len(st3["open"]) == 1)
+check("resend: +3 lots onto the 1-lot pos (total 4)",
+      st3["open"]["TL1"].get("qty") == 4,
+      f"got {st3['open']['TL1'].get('qty')}")
+_rec = st3["open"]["TL1"].get("adds") or st3["open"]["TL1"].get("re_sends") or []
 check("resend: recorded on the open pos",
-      st3["open"]["TL1"].get("re_sends") and
-      st3["open"]["TL1"]["re_sends"][0].get("msg_id") == "903")
-check("resend: shadow SIM alias created",
-      st3.get("shadow", {}).get("SIM903", {}).get("status") == "sh_open")
-check("resend: shadow separate from book",
-      "SIM903" not in st3["open"] and "SIM903" not in st3.get("closed", {}))
+      bool(_rec) and _rec[0].get("msg_id") == "903")
+check("resend: no shadow (it was traded, not acked)", not st3.get("shadow"))
 
 # ---- closed/closing position does NOT block a fresh re-entry ----
 PLACED.clear()
@@ -169,8 +171,10 @@ jp.open_multileg_tradier(norm5,
                          f"Sell SPX 7745C n Buy 7755C n collect $320 for {FUT_TXT} add more",
                          "905", st5)
 check("add: order placed", len(PLACED) == 1)
-check("add: qty merged 1+1=2", st5["open"]["TL3"]["qty"] == 2)
-check("add: weighted entry (4.25+3.20)/2=3.725", st5["open"]["TL3"]["entry"] == 3.725,
+check("add: +3 flat (D218) onto 1 = 4", st5["open"]["TL3"]["qty"] == 4,
+      f"got {st5['open']['TL3']['qty']}")
+check("add: weighted entry (4.25x1 + 3.20x3)/4 = 3.4625",
+      st5["open"]["TL3"]["entry"] == 3.4625,
       f"got {st5['open']['TL3']['entry']}")
 check("add: recorded on pos", st5["open"]["TL3"].get("adds") and
       st5["open"]["TL3"]["adds"][0].get("msg_id") == "905")
@@ -206,7 +210,8 @@ check("diff-expiry silent: acked not traded", len(PLACED) == 0 and
       st7["open"]["TL5"].get("re_sends"))
 check("diff-expiry silent: no new position", "TL907" not in st7["open"])
 
-# ---- unstated-expiry re-send (the next-Friday fallback trap) -> acked ----
+# ---- unstated-expiry re-call -> the D219 ADD rides the BOOKED expiry ----
+# (no new contract is guessed — the add goes into the open position)
 PLACED.clear()
 st8 = fresh_st()
 st8["open"]["TL6"] = {"id": "TL6", "instrument": "SPXW", "direction": "short",
@@ -214,8 +219,9 @@ st8["open"]["TL6"] = {"id": "TL6", "instrument": "SPXW", "direction": "short",
                       "expiry": "2026-11-02", "legs": book_legs}
 jp.open_multileg_tradier(dict(norm), "Sell SPX 7745C n Buy 7755C n collect $345",
                          "908", st8)
-check("unstated-expiry re-send: acked", len(PLACED) == 0 and
-      st8["open"]["TL6"].get("re_sends"))
+check("unstated-expiry re-call: D206 parks the guess (no inferred add)",
+      len(PLACED) == 0 and not st8["open"]["TL6"].get("adds"),
+      f"placed {len(PLACED)}")
 
 # ---- shadow settlement (SIM alias): expiry PnL vs SPX, verdict ----
 def _shadow_st(msg, exp="2026-11-01"):
@@ -271,9 +277,8 @@ check("sign: collect spread books SHORT, not brain-long",
       PLACED and PLACED[0].direction == "short" and
       stD["open"]["TL913"]["direction"] == "short")
 
-# ---- D51: shadow credit + honest credit-less verdicts ----
-# a re-send whose text carries NO credit (4043: 'are nearly 100%') must borrow
-# the matched position's entry so the expiry verdict is not a meaningless 0.00
+# ---- D219 (2026-12-03): a re-call with NO credit text still ADDS —
+# the add rides the BOOKED entry, so there is no shadow to borrow it ----
 PLACED.clear()
 stC = fresh_st()
 stC["open"]["TLC"] = {"id": "TLC", "instrument": "SPXW", "direction": "short",
@@ -283,9 +288,23 @@ normC = dict(norm)
 normC.pop("entry", None)
 jp.open_multileg_tradier(normC, f"Sell SPX 7745C n Buy 7755C for {FUT_TXT}",
                          "914", stC)
+check("re-call without credit text: ADD rides the booked entry",
+      len(PLACED) == 1 and stC["open"]["TLC"].get("qty") == 4,
+      f"placed {len(PLACED)}, qty {stC['open']['TLC'].get('qty')}")
+# D51 borrow still runs when the add CAP is exhausted (3 add events used):
+# the re-call falls to ack + shadow, and the shadow borrows the booked entry
+PLACED.clear()
+stC2 = fresh_st()
+stC2["open"]["TLC"] = {"id": "TLC", "instrument": "SPXW", "direction": "short",
+                       "status": "open_tradier", "qty": 10, "entry": 4.25,
+                       "legs": book_legs,
+                       "adds": [{"msg_id": "a"}, {"msg_id": "b"}, {"msg_id": "c"}]}
+jp.open_multileg_tradier(normC, f"Sell SPX 7745C n Buy 7755C for {FUT_TXT}",
+                         "914", stC2)
+check("cap-exhausted re-call: acked (max 3 add events)", len(PLACED) == 0)
 check("resend: shadow borrows the open position's credit",
-      stC.get("shadow", {}).get("SIM914", {}).get("credit") == 4.25,
-      str(stC.get("shadow", {}).get("SIM914", {}).get("credit")))
+      stC2.get("shadow", {}).get("SIM914", {}).get("credit") == 4.25,
+      str(stC2.get("shadow", {}).get("SIM914", {}).get("credit")))
 
 
 def _shadow_nc(msg):

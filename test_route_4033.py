@@ -23,6 +23,9 @@ jp.save_state = lambda st: None
 jp.push = lambda t, s: None
 jp.ledger_row = lambda r: None
 jp.park_signal = lambda c, m, t, w: None
+# D40 clock-pin family: the session reads OPEN — the 'for today' fixture
+# models an in-session arrival (D238 parks the 0DTE only after the bell).
+jp.market_open_now = lambda: True
 jp._listed = lambda *a: (True, False, None)
 _SPOT = {"IONQ": 45.0, "SPXW": 7415.0, "SPX500": 7415.0, "SPX": 7415.0}
 jp._under_quote = lambda u: _SPOT.get(str(u or "").upper())

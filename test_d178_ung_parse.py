@@ -47,9 +47,9 @@ check("D178: the n-form vertical still parses (7240/7260)",
       == [(7240.0, "sell"), (7260.0, "buy")], str(n_legs))
 
 s_legs, _, _ = jp.text_struct("Sell SPX 7310/7325 bear calls")
-check("D178: the slash-pair form still parses (7310/7325)",
+check("D178: the slash-pair form still parses (7310/7325 -> the D225 vertical)",
       [(l["strike"], l["action"]) for l in s_legs]
-      == [(7310.0, "sell"), (7325.0, "sell")], str(s_legs))
+      == [(7310.0, "sell"), (7325.0, "buy")], str(s_legs))
 
 d_legs, _, _ = jp.text_struct("Sell QQQ 697P n Buy 695P exp 11/27 collect $91")
 check("D178: an explicit exp-date after legs still parses (697/695)",

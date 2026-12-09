@@ -21,6 +21,9 @@ def check(name, cond, why=""):
 
 tmp = jp.HERE / "parking_lot_test.csv"
 jp.PKL = tmp
+jp._park_csv_path = lambda: tmp         # D200 redirects test runs to the .test
+                                        # lane — pin the path so THIS register
+                                        # is the one written and read
 jp._PK_SEEN = None                      # fresh index against the temp register
 if tmp.exists():
     tmp.unlink()

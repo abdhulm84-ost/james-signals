@@ -21,6 +21,7 @@ def check(name, cond, why=""):
 
 tmp = jp.HERE / "parking_lot_test.csv"
 jp.PKL = tmp
+jp._park_csv_path = lambda: tmp   # D200 redirects test runs — pin the path
 jp._PK_SEEN = None
 if tmp.exists():
     tmp.unlink()

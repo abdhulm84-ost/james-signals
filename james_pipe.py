@@ -2107,17 +2107,34 @@ def text_option_card(text):
     """A single written contract ('buy IONQ 29C at 0.8') -> dict, else None.
     The brain sometimes returns neither an option object nor a ticker, and the
     message then fell through to the equity path and logged 'no symbol for '.
-    Only fires when the text carries ONE leg (spreads route elsewhere)."""
+    Only fires when the text carries ONE leg (spreads route elsewhere).
+
+    D271 (2026-12-10, msg 5032 'buy MSTR 68C at 3.3 for 12/11 / Targets
+    $4/5/6.6 / SL 1.7'): the MK form's bracket is part of the contract — the
+    stated targets and stop ride along with the premium (his stated levels
+    are the law, D232: _levels_stated lights up when they are present)."""
     if len(text_struct(text)[0]) >= 2:
         return None
     m = re.search(r"\b([A-Z]{2,5})\s+(\d{2,6}(?:\.\d+)?)\s*([CP])\b", text or "")
     if not m or m.group(1) in _TICK_STOP:
         return None
     pm = re.search(r"\bat\s*\$?(\d+(?:\.\d+)?)", text or "")
+    _tgs = []
+    tm = re.search(r"\btargets?\b[^\d\n]{0,10}(\$?\s*[\d.]+(?:\s*/\s*[\d.]+)*)",
+                   text or "", re.I)
+    if tm:
+        try:
+            _tgs = [float(x) for x in re.findall(r"[\d.]+", tm.group(1))]
+        except ValueError:
+            _tgs = []
+    sm = re.search(r"\b(?:sl|stop\s*loss|stop)\b[^\d\n]{0,10}(\d+(?:\.\d+)?)",
+                   text or "", re.I)
     return {"underlying": m.group(1).upper(), "strike": float(m.group(2)),
             "right": "call" if m.group(3) == "C" else "put",
             "expiry": _signal_expiry(None, text),
             "entry": float(pm.group(1)) if pm else None,
+            "targets": _tgs,
+            "stop": float(sm.group(1)) if sm else None,
             "matched": m.group(0)}
 
 def _sync_fill_qty(t):
@@ -7671,7 +7688,31 @@ def validate_card(card, text=""):
     _ts = [int(float(x)) for x in (text_strikes(text) or [])]
     if action == "entry" and direction != "flat" and not instrument and (
             entry_language(text) or has_tradeable_content(text)):
-        if any(len(str(x)) >= 4 for x in _ts):
+        # D271 (2026-12-10, msg 5032 'buy MSTR 68C at 3.3 for 12/11 / Targets
+        # $4/5/6.6 / SL 1.7' — the MK single-option form): the brain drops
+        # the instrument on this shape and the bare-strike SPX heuristic
+        # cannot see it (68 is two digits), so a real call died as 'entry
+        # signal but no instrument'. The TEXT is deterministic (the house
+        # rule — same path as the 4033 IONQ rebuild): parse the form before
+        # refusing. A spread is NOT this form (text_option_card refuses
+        # 2-leg texts), so the bare-strike index heuristic keeps its class.
+        _tc = text_option_card(text)
+        if _tc:
+            instrument = _tc["underlying"]
+            if not isinstance(card.get("option"), dict):
+                card["option"] = {"underlying": _tc["underlying"],
+                                  "strike": _tc["strike"],
+                                  "right": _tc["right"],
+                                  "expiry": _tc.get("expiry")}
+            if not card.get("expiry") and _tc.get("expiry"):
+                card["expiry"] = _tc["expiry"]
+            if not card.get("entry") and _tc.get("entry"):
+                card["entry"] = _tc["entry"]
+            if not card.get("stop") and _tc.get("stop"):
+                card["stop"] = _tc["stop"]
+            if not card.get("targets") and _tc.get("targets"):
+                card["targets"] = list(_tc["targets"])
+        elif any(len(str(x)) >= 4 for x in _ts):
             instrument = "SPX"      # bare 4-5 digit strikes are an index signal
         else:
             # no command+content path: a REAL entry must name an instrument
@@ -10317,6 +10358,141 @@ def health_monitor(st):
 _RCV = {}                             # msg_id -> arrival epoch (exit latency)
 
 
+# D270 (2026-12-10, the user's fixlist: "the date/expiry/strike-pair-aware
+# dedupe, not the text template alone"): the D56 stale flag was a BULK count
+# ('a recovery batch >= 25 is a re-delivery') — it parked the reboot's
+# GENUINE backlog (msgs 5019/5020/5034/5052/5053: five fresh 12/9 calls
+# marked 'stale re-delivery' while his own tickets traded them — the
+# mirrored +$85/+$75 per lot forgone) while the flush it was built for (the
+# 11-15 re-stamp storm: ~300 messages replayed into the channel at the
+# machine's pace) has a different SHAPE. The verdict is now per message:
+#   stale = the flush signature — a large batch delivered at the machine's
+#           replay rate (a human never sustains it; the incident ran 98-120
+#           msgs/h over 300 messages, his genuine bursts run 7-60/h)
+#        OR the identity duplicate — the same strikes + stated date already
+#           processed on the SAME session day (the re-stamped copy)
+#   fresh = everything else — a late-but-live backlog trades (D270).
+# The D56 semantics downstream are unchanged: stale entries PARK at the
+# entry gate (test_stale_replay.py), exits/management still process.
+_FLUSH_MIN_BATCH = 25                 # the D56 size floor, kept
+_FLUSH_RATE_PER_H = 90.0              # the machine replay pace
+
+
+def _true_send_ts(m):
+    """D270: the message's TRUE send time. A re-delivered forward carries the
+    redirect's stamp on m.date; the original post time rides in fwd_from —
+    and relative dates ('for today') must anchor to the TRUE session."""
+    fg = getattr(m, "fwd_from", None)
+    d = getattr(fg, "date", None) if fg is not None else None
+    if d is not None:
+        try:
+            return d.timestamp()
+        except Exception:
+            pass
+    try:
+        return m.date.timestamp() if m.date else None
+    except Exception:
+        return None
+
+
+def _session_day(ts):
+    """The US session day a send epoch names (D270's date half)."""
+    if not ts:
+        return ""
+    try:
+        return str(us_session_at(time.strftime(
+            "%Y-%m-%d %H:%M:%S", time.gmtime(float(ts)))) or "")
+    except Exception:
+        try:
+            return time.strftime("%Y-%m-%d", time.gmtime(float(ts)))
+        except Exception:
+            return ""
+
+
+def _ident_key(text):
+    """D270: the (strike-pair + stated-date) identity of a tradeable message.
+    The STRIKES and the STATED date are the stable half; the message's
+    SESSION DAY (the match rule) is the date half that separates his
+    recurring daily shapes ('the same strikes, a new day = a new trade' —
+    the 5019-vs-5005 case). Returns None when the text names no structure."""
+    try:
+        legs = text_legs(text)
+    except Exception:
+        legs = []
+    if not legs:
+        return None
+    pair = []
+    for l in legs:
+        try:
+            k = float(l.get("strike") or 0)
+        except (TypeError, ValueError):
+            continue
+        if k:
+            pair.append((k, str(l.get("right") or "")[:1].lower()))
+    if not pair:
+        return None
+    m = re.search(r"\bfor\s+(today|tomorrow|\d{1,2}\s*/\s*\d{1,2})\b"
+                  r"|\bexp(?:iry)?\s+(?:on\s+)?(\d{1,2}\s*/\s*\d{1,2})\b",
+                  text or "", re.I)
+    tok = ((m.group(1) or m.group(2) or "").lower().replace(" ", "")
+           if m else "")
+    return "|".join(f"{k:g}{r}" for k, r in sorted(pair)) + "#" + tok
+
+
+def _identity_hit(key, day, st):
+    """D270: was this exact structure already delivered on the SAME session
+    day? Same day + same strikes + same stated date = the re-delivered
+    duplicate. A different day is his recurring daily shape (or the D219
+    cross-day add) — a NEW trade."""
+    if not key or not day:
+        return False
+    return str((st.get("delivered") or {}).get(key) or "") == day
+
+
+def _record_identity(text, msg_ts, st):
+    """D270: remember a delivered structure — the re-delivery dedupe's
+    history. Entry-class only (a narrative quoting strikes must not poison
+    the real call's identity)."""
+    if not entry_language(text):
+        return
+    key = _ident_key(text)
+    day = _session_day(msg_ts)
+    if key and day:
+        _ids = st.setdefault("delivered", {})
+        _ids[key] = day
+        if len(_ids) > 800:
+            for _k in list(_ids)[:-400]:
+                _ids.pop(_k, None)
+
+
+def _stale_verdicts(msgs, st):
+    """D270: {msg_id: is_re_delivery} for a recovery batch (catch-up/gap).
+    See the D270 block above for the verdict rules. A duplicate INSIDE one
+    batch is also a duplicate (the first copy claims the identity)."""
+    stamps = []
+    for m in msgs:
+        ts = _true_send_ts(m)
+        if ts:
+            stamps.append(float(ts))
+    if len(stamps) >= 2 and max(stamps) > min(stamps):
+        rate = len(msgs) / ((max(stamps) - min(stamps)) / 3600.0)
+    else:
+        rate = float("inf") if msgs else 0.0
+    flush = len(msgs) >= _FLUSH_MIN_BATCH and rate >= _FLUSH_RATE_PER_H
+    out, _seen_keys = {}, set()
+    for m in msgs:
+        text = getattr(m, "message", "") or ""
+        ts = _true_send_ts(m)
+        key = _ident_key(text) if entry_language(text) else None
+        day = _session_day(ts)
+        _dup = bool(key and day and (key, day) in _seen_keys)
+        if key and day:
+            _seen_keys.add((key, day))
+        out[str(getattr(m, "id", ""))] = bool(
+            flush or _dup or _identity_hit(key, day, st))
+    return out
+
+
 def process_message(text, msg_id, msg_dt, photo, st, stale=False):
     """DESIGN #1: every exit path must record completion. The inner function
     returns early in many branches (dedupe, stale, link, narrative, park,
@@ -10373,6 +10549,10 @@ def _process_message_inner(text, msg_id, msg_dt, photo, st, stale=False):
                     "raw": (text or "")[:80]})
         save_state(st)
         return
+    # D270: remember the delivered structure (the re-delivery dedupe's
+    # history) — non-stale only; a parked duplicate does not claim the key.
+    if not stale:
+        _record_identity(text, msg_dt, st)
     _parse_trade(text, msg_id, photo, st, tries=0, stale=stale)
     # D157 (2026-11-25): NO MESSAGE MAY GO SILENT — msg 4594 ("35%") was
     # queued, processed, and left NO terminal record at all. If nothing
@@ -11740,8 +11920,10 @@ async def gap_backfill(client, channel, st, process, backscan=None):
             return []
         log(f"gap-check: recovering {len(missed)} missed message(s): "
             f"{[m.id for m in missed]}")
-        # D56: a bulk recovery is a re-delivery, not live traffic
-        _stale = len(missed) >= 25
+        # D270: the per-message re-delivery verdict (the D56 bulk-count
+        # '>=25 = re-delivery' parked the reboot's genuine backlog — the
+        # 12/9 false positives). See the D270 block near process_message.
+        _flags = _stale_verdicts(missed, st)
         for m in reversed(missed):
             photo = None
             if getattr(m, "photo", None):
@@ -11751,9 +11933,10 @@ async def gap_backfill(client, channel, st, process, backscan=None):
                     await m.download_media(file=photo)
                 except Exception as de:
                     log(f"photo download failed msg {m.id}: {de}")
-            dt = m.date.timestamp() if getattr(m, "date", None) else None
+            dt = _true_send_ts(m)
             await asyncio.to_thread(process, getattr(m, "message", "") or "", m.id,
-                                    dt, photo, st, _stale)
+                                    dt, photo, st,
+                                    _flags.get(str(m.id), False))
         return [m.id for m in missed]
     except Exception as e:
         log(f"gap-check failed: {type(e).__name__}: {e}")
@@ -12031,6 +12214,10 @@ async def main():
                 + (f" (+{len(unseen_old)} below it: {unseen_old})" if unseen_old else ""))
         else:
             msgs = [m async for m in client.iter_messages(channel, limit=50)]
+        # D270: the per-message re-delivery verdict (the D56 bulk-count
+        # '>=25 = re-delivery' parked the reboot's genuine 36-message
+        # backlog — five fresh 12/9 trades). See the D270 block.
+        _flags = _stale_verdicts(msgs, st)
         for m in reversed(msgs):
             photo = None
             if m.photo:
@@ -12040,13 +12227,9 @@ async def main():
                     await m.download_media(file=photo)
                 except Exception as de:
                     log(f"photo download failed msg {m.id}: {de}")
-            dt = m.date.timestamp() if m.date else None
-            # D56: a bulk recovery is a re-delivery, not live traffic — the
-            # redirect re-stamps timestamps so the age gate cannot see it.
-            # Normal restarts recover a handful; a burst is tens at once.
-            _stale = len(msgs) >= 25
+            dt = _true_send_ts(m)
             await asyncio.to_thread(process_message, m.message or "", m.id, dt,
-                                    photo, st, _stale)
+                                    photo, st, _flags.get(str(m.id), False))
         log(f"catch-up done: {channel} ({len(msgs)} msgs)")
     except Exception as e:
         log(f"catch-up failed {channel}: {e}")

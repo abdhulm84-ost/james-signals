@@ -34,6 +34,13 @@ jp._under_quote = lambda u: 7230.0
 jp.spread_credit_mid = lambda *a, **k: 8.2
 jp._tradier_close_status = lambda oid: ("filled", 8.2)
 jp.time.sleep = lambda s: None
+# D40/D146 clock-pin: the incident's ticket PRINTS "11/27" and the fixtures
+# must see it as the next session — pin the US clock to the incident date so
+# the printed date stays future. The session reads OPEN: the 'for today'
+# case models an in-session arrival (D238 parks the 0DTE only after the bell).
+jp.us_today = lambda: __import__("datetime").date(2026, 11, 26)
+jp.us_session_for_today = lambda: __import__("datetime").date(2026, 11, 26)
+jp.market_open_now = lambda: True
 try:
     import entry_confidence as _ec
     _ec.advise = lambda *a, **k: {}

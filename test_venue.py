@@ -27,6 +27,9 @@ jp.save_state = lambda st: None
 jp.push = lambda t, s: None
 jp.ledger_row = lambda row: None
 jp.park_signal = lambda card, mid, text, why: PARKS.append(why)
+# D40 clock-pin family: the session reads OPEN — the 'for today' fixtures
+# model in-session arrivals (D238 parks the 0DTE only after the bell).
+jp.market_open_now = lambda: True
 _REAL_UQ = jp._under_quote
 # the root gate (D09) accepts a non-index root only if it QUOTES — a blanket
 # None here parked TSLA/EOG as "unresolvable" before the listing checks could

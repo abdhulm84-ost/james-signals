@@ -67,7 +67,10 @@ rs = reasons_of(norm={}, under="SPXW", legs=CREDIT, tcredit=6.3,
 check("D195: a favourable credit fill (collecting more) stays silent",
       not has_drift(rs), str(rs))
 
-# collecting LESS is unfavourable (the TL4795 class) — flagged late
+# collecting LESS is unfavourable (the TL4795 class) — flagged late.
+# D240 re-reads the quote to verify the gap: re-stub 6.2 (scenario 2's 12.0
+# would fail verification and read "unverified" instead of "late")
+jp.spread_credit_mid = lambda *a, **k: 6.2
 rs = reasons_of(norm={}, under="SPXW", legs=CREDIT, tcredit=9.4,
                 expiry=None, mid=6.2)
 check("D195: the thin credit fill (6.2 vs his 9.4) flags late",

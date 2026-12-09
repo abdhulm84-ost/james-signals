@@ -7,7 +7,9 @@ would have taken the false entry). Rule: a deferral ('this evening', 'wait
 until X') WITHOUT a trade command = a plan: record it, never order. His
 expiry forms ('for today/tonight') are not deferrals; a real command always
 wins; the immediate-commentary contract (3284: 'we should make gains with
-bot' + card legs) keeps trading.
+bot' + card legs) is not a plan either — but since D206 it still needs a
+VISIBLE date: a date-less card parks at the date gate, never a guessed
+contract.
 
 Run: python test_d168_plan_deferred.py   (exit 0 = green)
 """
@@ -20,6 +22,10 @@ import james_pipe as jp          # noqa: E402
 # D146: pin the US clock — the fixtures say "for 11/27"; once the real US
 # date rolls past 11/27 the expiry gate parks every entry ("already past").
 jp.us_today = lambda: datetime.date(2026, 11, 27)
+# D40 clock-pin family: the session reads OPEN — the 11/27 commands model an
+# in-session arrival (D238 parks the 0DTE only after the bell). The D206
+# case below flips it shut so the date-less park is what fires.
+jp.market_open_now = lambda: True
 
 FAILS = []
 
@@ -122,12 +128,22 @@ check("D168: 'collect ... for tonight' (expiry form) still places",
       len(PLACED) == 1, str((len(PLACED), LEDGER[-1:])))
 
 # ---- 5. the 3284 immediate-commentary contract (no deferral) --------------
+# D206 doctrine: the commentary is NOT a deferral (it passes the D168 gate
+# and reaches the door) but it names no date — the entry PARKS at the date
+# gate, never on a guessed contract. The session reads shut here so the
+# D221 in-session context cannot date it instead.
+jp.market_open_now = lambda: False
 PLACED.clear(); LEDGER.clear()
 jp.open_multileg_tradier(
     dict(NORM),
     "SPX moved over 7665+ and we should make gains with both", "9904", _st())
-check("D168: immediate commentary + card legs still places (3284 contract)",
-      len(PLACED) == 1, str((len(PLACED), LEDGER[-1:])))
+check("D206: date-less card parks, never a guessed contract",
+      not PLACED and any(r.get("event") == "EXPIRY_GUESS" for r in LEDGER),
+      str((len(PLACED), [(r.get("event"), r.get("reason")) for r in LEDGER[-1:]])))
+check("D168: the park is the DATE gate, not the plan gate",
+      not any(r.get("event") == "PLAN" for r in LEDGER),
+      str([r.get("event") for r in LEDGER]))
+jp.market_open_now = lambda: True
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

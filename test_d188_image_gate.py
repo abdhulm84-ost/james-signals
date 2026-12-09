@@ -70,6 +70,9 @@ class _FakeTradier:
 
 
 jp._TRADIER = lambda: _FakeTradier()
+# D40 clock-pin family: the session reads OPEN — the 'for today' ticket case
+# models an in-session arrival (D238 parks the 0DTE only after the bell).
+jp.market_open_now = lambda: True
 
 STATUS_IMG = ("Your position Quantity -15 Average credit $5.85 "
               "Current price $5.70 Market value -$8,550")
@@ -98,7 +101,11 @@ jp.open_multileg_tradier(
 check("D188: photo + real entry text still places (no over-blocking)",
       len(PLACED) == 1, str((len(PLACED), PUSHES[:1])))
 
-# regression: the 3284 contract — image-LESS card-only spread unchanged
+# the 3284 contract — image-LESS card-only spread: D188 must not image-gate
+# it (no photo ⇒ never a STATUS row). D206 doctrine: with NO visible date
+# the entry PARKS at the DATE gate — never a guessed next-Friday contract.
+# The session reads shut here so the D221 in-session context cannot date it.
+jp.market_open_now = lambda: False
 PLACED.clear(); PUSHES.clear(); LEDGER.clear()
 jp.open_multileg_tradier(
     {"instrument": "SPXW", "direction": "short", "entry": 6.8,
@@ -108,8 +115,13 @@ jp.open_multileg_tradier(
          "_unverified": True}},
     "market looks heavy here", "9922",
     {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0, "shadow": {}})
-check("D188: image-less card-only spread still places (3284 contract)",
-      len(PLACED) == 1, str((len(PLACED), LEDGER[-2:])))
+check("D206: date-less card parks, never a guessed contract",
+      not PLACED and any(r.get("event") == "EXPIRY_GUESS" for r in LEDGER),
+      str((len(PLACED), [(r.get("event"), r.get("reason")) for r in LEDGER[-2:]])))
+check("D188: the park is the DATE gate — the image gate never saw this card",
+      not any(r.get("event") == "STATUS" for r in LEDGER),
+      str([r.get("event") for r in LEDGER]))
+jp.market_open_now = lambda: True
 
 # ---- 3. the single-leg order door -----------------------------------------
 def _bomb(*a, **k):

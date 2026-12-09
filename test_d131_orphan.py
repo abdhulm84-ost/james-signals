@@ -46,8 +46,8 @@ st = {"open": {
     "E-ATCAP": {"id": "E-ATCAP", "qty": 1, "status": "pending"},
 }}
 over = jp.d72_boot_cap(st)
-check("unsent pending row is capped",
-      st["open"]["A-SENTLESS"]["qty"] == 1, str(st["open"]["A-SENTLESS"]["qty"]))
+check("unsent pending row is capped to the 3-lot ceiling (D218)",
+      st["open"]["A-SENTLESS"]["qty"] == 3, str(st["open"]["A-SENTLESS"]["qty"]))
 check("filled row keeps broker qty",
       st["open"]["B-FILLED"]["qty"] == 9, str(st["open"]["B-FILLED"]["qty"]))
 check("resting order row keeps order qty (book mirrors the order)",

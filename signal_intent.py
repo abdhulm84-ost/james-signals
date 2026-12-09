@@ -92,8 +92,15 @@ TRIM_RE = re.compile(r"\btrim(?:s|med|ming)?\b", re.I)
 # Canonical home: james_pipe delegates to THIS definition so the two can never
 # drift apart (they did — D126).
 ACTION_VERB = re.compile(
-    r"\b(trim|cut|book(?:ed|ing)?|close(?:s|d|ing)?|cover(?:ed|ing)?|"
-    r"tak(?:e|ing)|took|reduce(?:d|s)?|exit(?:s|ed|ing)?)\b", re.I)
+    r"\b(trim|cut|book(?:ed|ing)?|close(?:s|d|ing)?|"
+    # D196: 'covered YOUR FEE' is an idiom, not a cover command (msg 4781);
+    # a real "covered at 5.5" still fires.
+    r"cover(?:ed|ing)?(?!\s+(?:your|my|our|his|her|their|the)\s+"
+    r"(?:monthly\s+|annual\s+|yearly\s+)?"
+    r"(?:fee|fees|cost|costs|subscription|membership|bill))|"
+    r"tak(?:e|ing)|took|reduce(?:d|s)?|exit(?:s|ed|ing)?|"
+    # D67: an explicit cancel instruction still cancels the unfilled entry
+    r"cancell?(?:ed|ing)?)\b", re.I)
 
 # the credit/premium read: verb (collect/credit forms, incl. the D20 'coleect'
 # misspelling) followed by a dollar figure, 'X to Y' range -> lower bound.

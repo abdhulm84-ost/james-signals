@@ -122,13 +122,15 @@ check("D147: no spot quote -> places (an anchor never blocks on dead data)",
       len(PLACED) == 1, str(len(PLACED)))
 
 # ---- D147: the 3956 vision-repair path still trades at the mid ------------
-# (repair only exists on the collect/credit path — debit texts carry no
-#  tcredit, which is exactly why the 4524 order went out unrepaired)
+# (D199: the mid-repair is for IMAGE-sourced credits ONLY — a TEXT-stated
+#  credit is HIS words and stays the order price (D35/D179 text-wins). The
+#  3956 vision-misread class carries credit_from_image and is what repairs
+#  to the chain mid; that repair must stay visible (CREDITFIX).)
 PUSHES.clear(); PLACED.clear()
 _RCM = jp.spread_credit_mid
 jp.spread_credit_mid = lambda *a, **k: 3.00     # market's own number
 st5 = fresh_st()
-jp.open_multileg_tradier(norm_for(SELL_CREDIT, 4.4),
+jp.open_multileg_tradier({**norm_for(SELL_CREDIT, 4.4), "credit_from_image": True},
                          "Sell 7200C n Buy 7220C n collect $4.40 for today", "9475", st5)
 jp.spread_credit_mid = _RCM
 check("D147: repaired-to-mid entry still trades (repair path never gated)",

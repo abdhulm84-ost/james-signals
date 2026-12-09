@@ -7,7 +7,9 @@ skipped because the text named the ticker ('spx'), so 40/60 aimed at SPXW
 and only the Thanksgiving reject stopped it. Two gates now: (a) predictive
 future-gain-talk that NAMES strikes and commands nothing classifies as
 narrative (the 3284 card contract is exempt), and (b) equity-scale strikes
-under an INDEX root park regardless of a ticker mention.
+under an INDEX root park regardless of a ticker mention. A 3284 card with
+NO visible date still reaches the door — and parks at the D206 date gate
+(never a guessed next-Friday contract).
 
 Run: python test_d180_pred_phrase.py   (exit 0 = green)
 """
@@ -118,7 +120,12 @@ check("D180: a command cannot save unrepairable equity-scale index strikes",
       not PLACED and any(r.get("event") == "PARKED" for r in ROWS),
       str((len(PLACED), [r.get("event") for r in ROWS])))
 
-# ---- 4. the 3284 contract still trades (regression) -----------------------
+# ---- 4. the 3284 card contract meets the D206 date gate -------------------
+# D206 doctrine: the commentary+card contract still REACHES the door (the
+# D180 predictive gate must not eat it) but with no visible date the entry
+# PARKS — never a guessed next-Friday contract. The session reads shut so
+# the D221 in-session context cannot date it instead.
+jp.market_open_now = lambda: False
 PLACED.clear(); PUSHES.clear(); ROWS.clear()
 jp.open_multileg_tradier(
     {"instrument": "SPXW", "direction": "short", "entry": 6.8,
@@ -127,8 +134,12 @@ jp.open_multileg_tradier(
          {"action": "buy", "strike": 7630.0, "right": "put"}],
          "_unverified": True}},
     "market looks heavy here", "3284", st)
-check("D180: the 3284 commentary+card contract still places (no regression)",
-      len(PLACED) == 1, str((len(PLACED), PUSHES[:1])))
+check("D206: date-less card parks, never a guessed contract",
+      not PLACED and any(r.get("event") == "EXPIRY_GUESS" for r in ROWS),
+      str((len(PLACED), [(r.get("event"), r.get("reason")) for r in ROWS[-1:]])))
+check("D180: the park is the DATE gate, not the predictive gate",
+      not any(r.get("event") == "PREDICTIVE" for r in ROWS),
+      str([r.get("event") for r in ROWS]))
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

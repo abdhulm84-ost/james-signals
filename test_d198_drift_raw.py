@@ -29,6 +29,11 @@ def check(name, cond, why=""):
 CREDIT = [{"action": "sell", "strike": 7340.0, "right": "call"},
           {"action": "buy", "strike": 7360.0, "right": "call"}]
 
+# D240 (2026-12-04): the drift re-reads the quote fresh before it can flag —
+# the stub must exist BEFORE the first check or the re-read hits the real
+# function (no market data in tests) and the gap reads "unverified"
+jp.spread_credit_mid = lambda *a, **k: 6.2
+
 # ---- 1. the drift sees HIS number through the repair ----------------------
 res = ec.check_entry({"his_credit": 9.45}, "", under="SPXW", legs=CREDIT,
                      tcredit=6.2, expiry=None, mid=6.2)
@@ -51,6 +56,16 @@ jp._under_quote = lambda u: 7312.0
 jp.spread_credit_mid = lambda *a, **k: 6.2
 jp._tradier_close_status = lambda oid: ("filled", 6.2)
 jp.time.sleep = lambda s: None
+# D243: the D198 chase refusal is an IN-SESSION gate (a shut market queues
+# at his number instead) — pin the session open so the refusal is reachable
+jp.market_open_now = lambda: True
+# hermetic park register: the shared D200 test lane persists across runs and
+# the D42 dedupe swallowed this msg9950 park on reruns (no ledger row)
+_pkl = jp.HERE / "parking_lot_d198_test.csv"
+jp._park_csv_path = lambda: _pkl
+jp._PK_SEEN = None
+if _pkl.exists():
+    _pkl.unlink()
 jp.us_session_for_today = lambda: __import__("datetime").date(2026, 11, 30)
 jp.us_today = lambda: __import__("datetime").date(2026, 11, 30)
 

@@ -7,7 +7,8 @@ and was deduped — the conflict ALARMED but the wrong rest stood (the TL4702
 repeat; the rest was still resting). D179: while a guessed booking is still a
 REST, the TEXT date wins — cancel it and re-place through place.txt. A FILLED
 wrong-expiry position only alarms (flipping a live position on an inference
-is its own wrong trade).
+is its own wrong trade). A re-call whose date MATCHES is the D219 ADD (the
+plain re-send ack is gone) — and it never triggers the correction.
 
 Run: python test_d179_expiry_text.py   (exit 0 = green)
 """
@@ -40,6 +41,10 @@ jp._tradier_close_status = lambda oid: ("filled", 6.5)
 jp.time.sleep = lambda s: None
 # D146: pin the clock — 'for today' must resolve to the fixture's Friday
 jp.us_session_for_today = lambda: datetime.date(2026, 11, 27)
+jp.us_today = lambda: datetime.date(2026, 11, 27)
+# D40 clock-pin family: the session reads OPEN — the 11/27 fixtures model an
+# in-session arrival (D238 parks the 0DTE only after the bell).
+jp.market_open_now = lambda: True
 try:
     import entry_confidence as _ec
     _ec.advise = lambda *a, **k: {}
@@ -128,13 +133,18 @@ check("D179: a non-guessed conflict is evidence-vs-evidence — alarm only",
       and any("EXPIRY CONFLICT" in p for p in PUSHES),
       str((CANCELLED, PUSHES[:1])))
 
-# ---- 4. matching dates -> normal re-send dedupe, no correction ------------
+# ---- 4. matching dates -> the D219 ADD, no correction ---------------------
 PLACED.clear(); PUSHES.clear(); ROWS.clear(); CANCELLED.clear()
 st = _st(guessed=False, exp="2026-11-27")
 jp.open_multileg_tradier(dict(NORM), TEXT, "4715", st)
-check("D179: a matching expiry keeps the normal re-send dedupe (no correction)",
-      not CANCELLED and any(r.get("event") == "RESEND" for r in ROWS),
-      str((CANCELLED, [r.get("event") for r in ROWS])))
+_pos = st.get("open", {}).get("TL1") or {}
+check("D179: a matching expiry triggers NO correction (no cancel/re-place)",
+      not CANCELLED and not jp.PLACE.exists(), str(CANCELLED))
+check("D219: the fresh re-call with a matching date is the ADD (not an ack)",
+      bool(_pos.get("adds")) and len(PLACED) == 1,
+      str((_pos.get("adds"), len(PLACED))))
+check("D219: the add lands on the open position (+3 lots, D218)",
+      _pos.get("qty") == 4, str(_pos.get("qty")))
 
 if jp.PLACE.exists():
     jp.PLACE.unlink()

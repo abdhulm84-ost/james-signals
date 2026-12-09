@@ -71,7 +71,9 @@ card = {"instrument": "SPX500", "direction": "long", "action": "exit", "entry": 
         "trim": None, "spread": None, "option": None}
 
 CLOSED.clear()
-jp.handle_exit_update("exit", card, "3639", book(), "30% on bull puts")
+# the BARE '% on family' form is a D121 status (never routes — asserted
+# above); the execution contract needs the COMMAND form to reach the engine
+jp.handle_exit_update("exit", card, "3639", book(), "trim 30% on bull puts")
 check("30% of 6 -> close_qty 2", CLOSED and CLOSED[0][1] == 2, str(CLOSED))
 
 CLOSED.clear()
