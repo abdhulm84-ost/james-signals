@@ -4611,6 +4611,38 @@ def _synth_position(book, norm, text, msg_id, st_ts):
                   credit=norm.get("entry"), qty=norm.get("qty"),
                   expiry=norm.get("expiry"), account=norm.get("account"))
     p.note = "held position synthesized from stream reference (entry basis in screenshots)"
+    # D277 (2026-12-10, the user: "we have to time entry ... that we can
+    # verify with UW and find the best entry (possibly)"): the exit-only
+    # class (a structure referenced with no messaged entry) gets its entry
+    # basis TIMED by the UW tape — the printed theo is the best entry
+    # evidence; the note + the row carry it (the entry is RECONSTRUCTED,
+    # never assumed — the D251 shadow lane scores it).
+    try:
+        import flow_feed as _ff
+        _rt = ("put" if "put" in structure else
+               ("call" if "call" in structure else None))
+        _sk = (max(strikes) if (structure == "bull_put_spread" and strikes)
+               else (min(strikes) if strikes else None))
+        _basis = None
+        if _sk and u:
+            _basis = _ff.strike_referee(u, float(_sk), _rt,
+                                        minutes=240, expiry=norm.get("expiry"))
+        if _basis:
+            _theo, _np = _basis
+            p.note += (f" | entry basis (D277): UW theo {_theo} on "
+                       f"{_np} print(s) @ {_sk:g}{_rt or ''} — the "
+                       f"reconstructed best entry")
+            ledger_row({"event": "ENTRY_BASIS", "msg_id": msg_id,
+                        "instrument": u, "entry": _theo,
+                        "reason": f"exit-only class: the UW-timed entry basis "
+                                  f"(theo {_theo}, {_np} prints) — reconstructed "
+                                  f"for the shadow score (D277)",
+                        "raw": (text or "")[:80]})
+        else:
+            p.note += (" | entry basis (D277): no UW prints in the window — "
+                       "the history mold pending")
+    except Exception:
+        pass
     return p
 
 
@@ -7165,44 +7197,93 @@ def open_multileg_tradier(norm, text, msg_id, st):
                         log("itm_guard shrink-not-park %s: thin cushion bearish "
                             "be=%.2f spot=%.2f -> 1 lot" % (msg_id, _be, _S))
                     else:
-                        # D261 (2026-12-08, the RUT 2750/2740 miss: his
-                        # reversal-from-the-shelf entry won +$15,500 at 25
-                        # lots while this gate parked our mirror): the park
-                        # now LABEls the shelf class — the short at/near the
-                        # put wall or the king node (within 0.5% of spot) is
-                        # the score-lane class (the user's graduation rule:
-                        # "initially we will score then good outcome then it
-                        # will move into stack for trade"). The park + the
-                        # counterfactual settle stay exactly as they are;
-                        # the label buckets the evidence for the Wednesday
-                        # promote decision.
-                        _shelf = ""
+                        # D276 (2026-12-10, the user's rule: "it shud only
+                        # park if predicts are going after verifyig with UW
+                        # or whatevr best possible way to trade — my rule is
+                        # not just only to win it shud also take more trade
+                        # and win more"): the thin-cushion GEOMETRY alone no
+                        # longer parks a bullish vertical — the VERIFICATION
+                        # (the confidence verdict: the UW flow-referee + the
+                        # TerraShade context, the 'best possible way')
+                        # decides. Verified positive (the ENTER class) -> the
+                        # carve-out: 1 lot, defined stops, score-first (the
+                        # D261 sizing). Verification negative/absent -> the
+                        # park (the shelf label) as before. DOWNSIDE (the
+                        # rule-design norm): the geometry risk the guard
+                        # protected (the 11/30 IWM twin lost) — bounded by
+                        # the 1 lot + the stop; the class score is the
+                        # evidence track. The 2026-12-09 batch proved the
+                        # direction: 4 calls (AMD/MRVL/MU/ARM) parked with
+                        # ENTER 75-90 + flow prints at the short strike.
+                        _verified = False
                         try:
-                            import terrashade_feed as _tsf
-                            _lv = _tsf.levels(under)
-                            if _lv and _S:
-                                for _k2 in ("put_wall", "king"):
-                                    _lvv = _lv.get(_k2)
-                                    if _lvv is not None and abs(
-                                            float(_lvv) - float(_strike)
-                                    ) <= 0.005 * float(_S):
-                                        _shelf = (f" SHELF-{_k2.upper()} "
-                                                  f"({float(_lvv):g})")
-                                        break
-                        except Exception:
-                            pass
-                        _shelf_note = (_shelf + " — the score-lane class "
-                                       "(D261)" if _shelf else "")
-                        push("🟡 THIN CUSHION (msg %s): break-even %.2f is only %.1f pt "
-                             "from spot %.2f, under one credit (%.2f) — parked, not "
-                             "sent.%s" % (msg_id, _be, _cushion, _S, tcredit,
-                                          _shelf_note), st)
-                        park_signal(norm, msg_id, text,
-                                    f"break-even {_be:,.2f} only {_cushion:.1f} pt from "
-                                    f"spot {_S:,.2f} (need {_need:.1f}) — thin cushion"
-                                    f"{_shelf_note}, parked")
-                        save_state(st)
-                        return
+                            _verified = int(float(
+                                norm.get("confidence") or 0)) >= 60
+                        except (TypeError, ValueError):
+                            _verified = False
+                        if _verified:
+                            qty = 1
+                            rec.qty = 1
+                            for _l in legs:
+                                try:
+                                    _l.qty = 1
+                                except Exception:
+                                    pass
+                            push("🟡 THIN CUSHION (msg %s): break-even %.2f only "
+                                 "%.1f pt from spot %.2f — but the VERIFICATION "
+                                 "is positive (score %s, the UW/TS read): 1 lot "
+                                 "SENT instead of parked (the carve-out, D276)."
+                                 % (msg_id, _be, _cushion, _S,
+                                    norm.get("confidence")), st)
+                            log("thin-cushion carve-out %s: verified (score %s) "
+                                "-> 1 lot sent (D276)"
+                                % (msg_id, norm.get("confidence")))
+                            ledger_row({**norm, "event": "CARVEOUT",
+                                        "msg_id": msg_id,
+                                        "qty": 1,
+                                        "reason": "thin cushion but the UW/TS "
+                                                  "verification positive — 1 lot "
+                                                  "sent (D276)",
+                                        "raw": (text or "")[:80]})
+                        else:
+                            # D261 (2026-12-08, the RUT 2750/2740 miss: his
+                            # reversal-from-the-shelf entry won +$15,500 at 25
+                            # lots while this gate parked our mirror): the park
+                            # now LABEls the shelf class — the short at/near the
+                            # put wall or the king node (within 0.5% of spot) is
+                            # the score-lane class (the user's graduation rule:
+                            # "initially we will score then good outcome then it
+                            # will move into stack for trade"). The park + the
+                            # counterfactual settle stay exactly as they are;
+                            # the label buckets the evidence for the Wednesday
+                            # promote decision.
+                            _shelf = ""
+                            try:
+                                import terrashade_feed as _tsf
+                                _lv = _tsf.levels(under)
+                                if _lv and _S:
+                                    for _k2 in ("put_wall", "king"):
+                                        _lvv = _lv.get(_k2)
+                                        if _lvv is not None and abs(
+                                                float(_lvv) - float(_strike)
+                                        ) <= 0.005 * float(_S):
+                                            _shelf = (f" SHELF-{_k2.upper()} "
+                                                      f"({float(_lvv):g})")
+                                            break
+                            except Exception:
+                                pass
+                            _shelf_note = (_shelf + " — the score-lane class "
+                                           "(D261)" if _shelf else "")
+                            push("🟡 THIN CUSHION (msg %s): break-even %.2f is only %.1f pt "
+                                 "from spot %.2f, under one credit (%.2f) — parked, not "
+                                 "sent.%s" % (msg_id, _be, _cushion, _S, tcredit,
+                                              _shelf_note), st)
+                            park_signal(norm, msg_id, text,
+                                        f"break-even {_be:,.2f} only {_cushion:.1f} pt from "
+                                        f"spot {_S:,.2f} (need {_need:.1f}) — thin cushion"
+                                        f"{_shelf_note}, parked")
+                            save_state(st)
+                            return
                 # drifting INTO the money is fine while the premium covers it —
                 # 3900 was 4.1 ITM on 4.75 credit and won; 4055 was 17 ITM on
                 # 4.55 and lost. Park only when intrinsic outruns the credit.
@@ -7225,15 +7306,51 @@ def open_multileg_tradier(norm, text, msg_id, st):
                         log("itm_guard shrink-not-park %s: %s %g ITM vs %.2f -> 1 lot"
                             % (msg_id, _right, _strike, _S))
                     else:
-                        push("🟡 STRIKE DRIFT (msg %s): short %s %g is already ITM "
-                             "(spot %.2f) — parked, not sent. Re-send if the desk "
-                             "returns; auto-shift is on the long-term plan."
-                             % (msg_id, _right, _strike, _S), st)
-                        park_signal(norm, msg_id, text,
-                                    f"short strike {_strike:g} ITM vs spot {_S:,.2f} "
-                                    f"— strike drift, parked (itm_guard)")
-                        save_state(st)
-                        return
+                        # D276 (the same rule as the thin-cushion gate — the
+                        # user: "it shud only park if predicts are going after
+                        # verifyig with UW"): the drift park is EARNED by the
+                        # verification too. The four 12/09 calls (AMD/MRVL/
+                        # MU/ARM) sat in THIS class as well (the intrinsic
+                        # outran the credit at entry) — all verified ENTER
+                        # 75-90 with flow prints at the short strike.
+                        _verified = False
+                        try:
+                            _verified = int(float(
+                                norm.get("confidence") or 0)) >= 60
+                        except (TypeError, ValueError):
+                            _verified = False
+                        if _verified:
+                            qty = 1
+                            rec.qty = 1
+                            for _l in legs:
+                                try:
+                                    _l.qty = 1
+                                except Exception:
+                                    pass
+                            push("🟡 STRIKE DRIFT (msg %s): short %s %g already ITM "
+                                 "(spot %.2f) — but the VERIFICATION is positive "
+                                 "(score %s): 1 lot SENT (the carve-out, D276)."
+                                 % (msg_id, _right, _strike, _S,
+                                    norm.get("confidence")), st)
+                            log("strike-drift carve-out %s: verified (score %s) "
+                                "-> 1 lot sent (D276)"
+                                % (msg_id, norm.get("confidence")))
+                            ledger_row({**norm, "event": "CARVEOUT",
+                                        "msg_id": msg_id, "qty": 1,
+                                        "reason": "strike drift but the UW/TS "
+                                                  "verification positive — 1 lot "
+                                                  "sent (D276)",
+                                        "raw": (text or "")[:80]})
+                        else:
+                            push("🟡 STRIKE DRIFT (msg %s): short %s %g is already ITM "
+                                 "(spot %.2f) — parked, not sent. Re-send if the desk "
+                                 "returns; auto-shift is on the long-term plan."
+                                 % (msg_id, _right, _strike, _S), st)
+                            park_signal(norm, msg_id, text,
+                                        f"short strike {_strike:g} ITM vs spot {_S:,.2f} "
+                                        f"— strike drift, parked (itm_guard)")
+                            save_state(st)
+                            return
     # PRE-PLACE VALIDATION: catch the 400 causes before the broker sees them
     if not under or not _sym_ok(str(under)):
         park_signal(norm, msg_id, text, f"symbol unresolved ({under!r}) — not sent")

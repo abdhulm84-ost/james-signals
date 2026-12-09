@@ -42,11 +42,15 @@ jp._session_closed_now = lambda: False
 jp._TRADIER = lambda: _FakeT()
 jp.opt_quote = lambda *a, **k: 4.95
 
-RUT_NORM = {"instrument": "RUT", "direction": "long", "confidence": 80,
+RUT_NORM = {"instrument": "RUT", "direction": "long", "confidence": 40,
             "horizon": "intraday", "entry": 6.2, "targets": [], "stop": None,
             "spread": {"legs": [
                 {"strike": 2750, "right": "p", "action": "sell", "qty": 1},
                 {"strike": 2765, "right": "p", "action": "buy", "qty": 1}]}}
+# D276 (2026-12-10): the park now lives on the UNVERIFIED class only (the
+# user: "it shud only park if predicts are going after verifyig with UW").
+# The fixture keeps the low score so the park contract (the D261 shelf
+# label) stays testable; the verified class carves out (test_d276).
 TEXT = "RuT sell 2750p n buy 2740p n collect $620 for today"
 
 print("D261 — the shelf class labels the park (the score-lane)")

@@ -89,8 +89,11 @@ check("text-stated qty 5 is overridden to 1 on the shrink path",
 #    (its real park ran with spot 7,545: break-even 7,635.60 was 90 pt behind)
 _SPOT["v"] = 7545.0
 st = run("Sell SPX 7640P n Buy 7630P n collect $440 for 11/6", "930")
-check("bullish thin-cushion vertical keeps the park (watch-only band)",
-      not PLACED and any("thin cushion" in w for w in PARKED),
+# D276 (2026-12-10): the verified bullish thin-cushion carves out at 1
+# lot (the user's take-more-trades rule); the park stays for the
+# unverified class (test_d276_cushion_gate.py keeps that contract).
+check("verified bullish thin-cushion carves out to 1 lot (D276)",
+      PLACED and PLACED[0].qty == 1 and not PARKED,
       f"placed={len(PLACED)} parked={PARKED[:1]}")
 
 # 4. regression: an OTM bearish vertical still places at FULL qty

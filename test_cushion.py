@@ -81,8 +81,14 @@ check("call deep ITM shrinks to 1 lot and trades (D44)",
       PLACED and PLACED[0].qty == 1 and not PARKS, str(PARKS))
 
 run(PUT, 7320.0, "807")       # 35 pt ITM on the BULLISH side -> park
-check("put deep ITM beyond the credit still parks (watch-only band)",
-      PARKS and not PLACED and ("ITM" in PARKS[0] or "cushion" in PARKS[0]), str(PARKS))
+# D276 (2026-12-10, the user: "it shud only park if predicts are going
+# after verifyig with UW ... take more trade and win more"): the bullish
+# deep-ITM class carves out at 1 lot when the VERIFICATION is positive
+# (the fixture confidence 60 = the ENTER class). The park stays only for
+# the unverified (test_d276_cushion_gate.py).
+check("put deep ITM with a positive verification carves out (D276)",
+      PLACED and PLACED[0].qty == 1 and not PARKS,
+      f"placed={len(PLACED)} parks={PARKS[:1]}")
 
 print(("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED"))
 raise SystemExit(0 if not FAILS else 1)
