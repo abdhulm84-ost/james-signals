@@ -11834,6 +11834,27 @@ def _place_tpo(t, st):
         if _ost in ("expired", "canceled", "cancelled", "rejected"):
             log(f"D284 TPO {t.get('id')}: the order {_ost} — re-placing as GTC")
             t["_tpo"] = False
+        elif _ost in ("new", "accepted", "pending_new", "accepted_for_bidding"):
+            # the STUCK order (the D285's pre-fix legs never filled): the
+            # line passed long ago and the order still works = the stuck
+            # form. Cancel and re-place with the corrected legs.
+            try:
+                _mk = spread_mark(t) if t.get("legs") else opt_mark(t)
+            except Exception:
+                _mk = None
+            _tpx = float(t.get("tpo_px") or 0)
+            _tat = float(t.get("tpo_at") or 0)
+            if (_mk and _tpx and float(_mk) < _tpx
+                    and time.time() - _tat > 600):
+                try:
+                    _TRADIER().cancel(t.get("tpo_id") or "")
+                except Exception:
+                    pass
+                log(f"D284 TPO {t.get('id')}: stuck at {_tpx:g} (the mark "
+                    f"{float(_mk):g}) — re-placing")
+                t["_tpo"] = False
+            else:
+                return
         else:
             return
     if t.get("targets"):
@@ -11860,6 +11881,7 @@ def _place_tpo(t, st):
         return
     t["_tpo"] = True
     t["tpo_px"] = px
+    t["tpo_at"] = time.time()
     try:
         t["tpo_id"] = getattr(ex, "order_id", None)
     except Exception:

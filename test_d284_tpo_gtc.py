@@ -98,5 +98,23 @@ ex._submit("SPY", "buy", 1, 5.0)
 check("the default TIF stays day (the exits unchanged)",
       SENT[-1].get("time_in_force") == "day", str(SENT[-1:]))
 
+# (5) D285: the close's leg limits — the net cap rides the BUY-to-close
+# wing only; the SELL-to-close wing goes to the market (the shared net
+# limit never fills — the TPO case)
+ex._call = lambda m, pth, b: SENT.append(b) or {"ok": True, "status": 200,
+                                                "data": {"id": "x"}}
+SENT.clear()
+ex.close({"legs": [[95.0, "put", "sell"], [90.0, "put", "buy"]],
+          "symbol": "SNDK", "opt_underlying": "SNDK", "expiry": "2026-12-18",
+          "direction": "short", "qty": 3},
+         limit_price=5.36, tif="gtc")
+by_side = {b.get("side"): b for b in SENT}
+check("the buy-to-close wing carries the net cap",
+      by_side.get("buy", {}).get("limit_price") == "5.36",
+      str(by_side.get("buy")))
+check("the sell-to-close wing rides the market (D285)",
+      "limit_price" not in by_side.get("sell", {}),
+      str(by_side.get("sell")))
+
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

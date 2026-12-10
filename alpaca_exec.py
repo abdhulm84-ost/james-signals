@@ -210,8 +210,13 @@ class AlpacaOptionsExecutor:
                       or "").replace("-", "")
             sym = build_occ_symbol(root, exp, r, float(k))
             side = "sell" if str(a).lower()[:1] == "b" else "buy"
+            # D285 (2026-12-11): the close's per-leg limits — the net cap
+            # belongs to the BUY-to-close wing only; a SELL-to-close wing
+            # sharing the net limit never fills (the TPO case: the market
+            # pays 2.5 where the net line says 5.36).
+            _leg_limit = limit_price if side == "buy" else None
             res = self._submit(sym, side, qty or trade.get("qty") or 1,
-                               limit_price, tif=tif)
+                               _leg_limit, tif=tif)
             if res["ok"]:
                 ids.append(str((res.get("data") or {}).get("id")))
             else:

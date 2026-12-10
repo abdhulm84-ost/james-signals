@@ -24,7 +24,7 @@ def check(name, got, want):
 
 ex = alpaca_exec.AlpacaOptionsExecutor()
 SENT = []
-ex._submit = lambda sym, side, qty, limit=None: (
+ex._submit = lambda sym, side, qty, limit=None, tif="day": (
     SENT.append((sym, side)) or
     {"ok": True, "status": 200, "data": {"id": "o" + str(len(SENT))}})
 
