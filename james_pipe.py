@@ -4010,6 +4010,24 @@ def parse_target_close(text):
                   r"(?:at|@)\s+\$?(\d{1,5}(?:\.\d+)?)", t, re.I)
     if m:
         return float(m.group(2)), m.group(1).strip()
+    # D280 (2026-12-10, msgs 5058 'SPX above 7335, pl be ready to book gains
+    # on 40/50 Bull Puts' + 5065 'SPX over 7260+, Pl book gains on other Bull
+    # Puts' — the user: "what is the gap here"): the ARM-READY form — the
+    # level marker (above/over N) beside the book-gains/close command. The
+    # two explicit ladder shapes above never matched it, so the level-
+    # triggered close never armed. The scope's leading class-number ('40/50
+    # Bull Puts') is stripped so it can never be read as strike pairs.
+    m = re.search(r"\b(?:above|over|below|under)\s+\$?(\d{1,5}(?:\.\d+)?)"
+                  r"\s*\+?", t, re.I)
+    if m:
+        m2 = re.search(r"\b(?:pl\s+)?(?:be\s+ready\s+to\s+)?"
+                       r"(?:close|book|exit|take)\b(?:\s+gains)?\s*"
+                       r"(?:on\s+)?(.+?)(?:[.\n]|$)", t, re.I)
+        if m2:
+            scope = m2.group(1).strip()
+            scope = re.sub(r"^\d{1,3}\s*/\s*\d{1,3}\s+", "", scope).strip()
+            if scope:
+                return float(m.group(1)), scope
     return None
 
 
@@ -4096,16 +4114,38 @@ def arm_exit_targets(norm, text, msg_id, st):
     level, scope = pc
     fam = _structure_family(scope) or _structure_family(text)
     named = set(text_strikes(scope))
+    # D280: the scope names an INSTRUMENT (the 'book gains on DRAM' class) —
+    # never arm a different ticker's position (the D67 scar guard). The
+    # known-ticker map misses his small caps (the 5043 DRAM class), so the
+    # 'on TICKER' reference form is the fallback — the lowercase 'on other/
+    # on remaining' can never read as a ticker.
+    inst = (scope_instrument(scope) or "").upper()
+    if not inst:
+        _mi = (re.match(r"\s*([A-Z]{2,5})\b", scope or "")
+               or re.search(r"\bon\s+([A-Z]{2,5})\b", scope or ""))
+        inst = (_mi.group(1).upper() if _mi else "")
+    # D280: the level marker's word IS the side ('DRAM over 42' = the close
+    # above; the family rule is only the fallback for the bare ladder forms).
+    side_hint = None
+    if re.search(r"\b(?:above|over)\b", text or "", re.I):
+        side_hint = "above"
+    elif re.search(r"\b(?:below|under)\b", text or "", re.I):
+        side_hint = "below"
     armed = []
     for t in (st.get("open") or {}).values():
         if not str(t.get("status", "")).startswith("open"):
+            continue
+        if inst and str(t.get("opt_underlying") or t.get("symbol")
+                        or t.get("instrument") or "").upper() != inst:
             continue
         if fam and not _fam_ok(t, fam):
             continue
         if named and not _strikes_ok(t, named):
             continue
         legs = t.get("legs") or []
-        if fam == "P":
+        if side_hint:
+            side = side_hint
+        elif fam == "P":
             side = "above"
         elif fam == "C":
             side = "below"

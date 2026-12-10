@@ -871,11 +871,14 @@ def _bb_quote2(px):
     _SPOTS["_default"] = float(px)
     for _k in list(_SPOTS):
         _SPOTS[_k] = float(px)          # a block-level quote overrides the table
+# D276 (2026-12-10): the ITM park lives on the UNVERIFIED class only (the
+# verified class carves out at 1 lot — test_d276_cushion_gate.py); the
+# fixture keeps the low score so the park contract stays testable.
 NORMITM = {"instrument": "SPX", "direction": "short", "entry": 4.4, "qty": 1,
            "spread": {"type": "credit", "legs": [
                {"action": "sell", "strike": 7640.0, "right": "put"},
                {"action": "buy", "strike": 7630.0, "right": "put"}]},
-           "confidence": 60, "horizon": "day", "rationale": "x"}
+           "confidence": 50, "horizon": "day", "rationale": "x"}
 _bb_quote2(7545.0)
 PLACED.clear()
 jp.open_multileg_tradier(dict(NORMITM),
