@@ -11273,7 +11273,35 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
                 # a link that never happened ('lifecycle None linked -> ...').
                 _linked = _tlc.related_and_link(_lc, _inst, (text or "")[:50],
                                                 msg_id=str(msg_id),
-                                                src_ts=_fmt_msg_ts(msg_id, msg_dt))
+                                                src_ts=_fmt_msg_ts(msg_id))
+                if not _linked:
+                    # D281 (2026-12-10, the user: "prediction related to
+                    # earlier post"): the THESIS chain to the OPEN POSITION.
+                    # Entry messages leave no LC- thread (the D119 threads
+                    # only the narrative classes), so a prediction explaining
+                    # a live trade never linked to it. The position keeps the
+                    # thesis (the T-x verify reads it as the hold evidence).
+                    try:
+                        _cu = _canon_underlying(_inst or "")
+                        for _tid, _tt in list((st.get("open") or {}).items()):
+                            _tu = _canon_underlying(str(
+                                _tt.get("opt_underlying") or _tt.get("symbol")
+                                or _tt.get("instrument") or ""))
+                            if _cu and _tu == _cu:
+                                _tt.setdefault("thesis", []).append(
+                                    {"msg_id": msg_id,
+                                     "text": (text or "")[:100],
+                                     "ts": now()})
+                                ledger_row({"event": "LINK", "msg_id": msg_id,
+                                            "instrument": _inst,
+                                            "reason": "thesis linked to the "
+                                                      f"open position {_tid} "
+                                                      "(D281)",
+                                            "raw": (text or "")[:80]})
+                                _linked = f"pos:{_tid}"
+                                break
+                    except Exception:
+                        pass
                 if _linked:
                     log(f"lifecycle { _lc } linked -> {_linked} (same instrument)")
         except Exception:
