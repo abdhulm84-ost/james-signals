@@ -90,10 +90,13 @@ class AlpacaOptionsExecutor:
             return {"ok": False, "status": 0, "reason":
                     f"{type(e).__name__}: {e}"[:200]}
 
-    def _submit(self, symbol, side, qty, limit=None):
+    def _submit(self, symbol, side, qty, limit=None, tif="day"):
+        # D284 (2026-12-11): the TIF is caller-controlled — the take-profit
+        # orders (the D266 overnight rule) ride GTC or they die at the bell
+        # (the 12-10 morning flag: the TPOs expired while the winners rode).
         body = {"symbol": symbol, "qty": str(qty), "side": side,
                 "type": "limit" if limit else "market",
-                "time_in_force": "day"}
+                "time_in_force": tif or "day"}
         if limit:
             body["limit_price"] = str(limit)
         return self._call("POST", "/orders", body)
@@ -155,7 +158,7 @@ class AlpacaOptionsExecutor:
                              order_id=",".join(ids) or None,
                              reason="; ".join(errs)[:200] or "placed")
 
-    def close(self, trade, limit_price=None, qty=None):
+    def close(self, trade, limit_price=None, qty=None, tif="day"):
         import james_exec as je
         legs = [l for l in (trade.get("legs") or [])
                 if (l[0] if not isinstance(l, dict) else l.get("strike"))]
@@ -179,7 +182,7 @@ class AlpacaOptionsExecutor:
                                 .lower() == "long" else "buy")
                         r = self._submit(sym, side,
                                          qty or trade.get("qty") or 1,
-                                         limit_price)
+                                         limit_price, tif=tif)
                         if r["ok"]:
                             return je.ExecResult(
                                 ok=True, venue=self.venue,
@@ -208,7 +211,7 @@ class AlpacaOptionsExecutor:
             sym = build_occ_symbol(root, exp, r, float(k))
             side = "sell" if str(a).lower()[:1] == "b" else "buy"
             res = self._submit(sym, side, qty or trade.get("qty") or 1,
-                               limit_price)
+                               limit_price, tif=tif)
             if res["ok"]:
                 ids.append(str((res.get("data") or {}).get("id")))
             else:

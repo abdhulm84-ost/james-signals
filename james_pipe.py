@@ -9648,6 +9648,15 @@ def manage_once(st):
         # user: "when dates approaches the system verifying the UW tape on
         # direction ... no issue or if possible exit with less loss")
         _ec.tx_verify_pass(st)
+        # D284: the TPO upkeep — idempotent (the _tpo guard), and a dead
+        # order (the DAY-era expiry) re-places as GTC so the booking is
+        # always an order, never a hope.
+        for _tt in (st.get("open") or {}).values():
+            if isinstance(_tt, dict) and str(_tt.get("status")) == "open_tradier":
+                try:
+                    _place_tpo(_tt, st)
+                except Exception:
+                    pass
     except Exception as e:
         log(f"flow-exit pass failed: {type(e).__name__}: {e}")
     for t in list(st.get("open", {}).values()):
@@ -11808,8 +11817,25 @@ def _place_tpo(t, st):
     their exits (the asymmetric-up class) and skip the TPO. The math
     that scopes it: +20 vs -50 needs a 71% win rate; +20 vs -20 needs
     50% (his 68% class = +7%). The tight stop and the TPO are a pair."""
-    if t.get("_tpo") or str(t.get("status")) != "open_tradier":
+    if str(t.get("status")) != "open_tradier":
         return
+    if t.get("_tpo"):
+        # D284 (2026-12-11, the morning flag: "the orders are placed but
+        # the books haven't banked" — the TPOs rode DAY orders and died at
+        # yesterday's bell while the winners rode on): a DEAD TPO order
+        # clears the guard and re-places as GTC (his overnight rule needs
+        # the order to survive the close — "pl create Limit orders at 20%
+        # gains so we dont miss booking gains").
+        try:
+            _ost, _opx = _TRADIER().order_fill(
+                t.get("tpo_id") or "") or (None, None)
+        except Exception:
+            _ost, _opx = (None, None)
+        if _ost in ("expired", "canceled", "cancelled", "rejected"):
+            log(f"D284 TPO {t.get('id')}: the order {_ost} — re-placing as GTC")
+            t["_tpo"] = False
+        else:
+            return
     if t.get("targets"):
         return          # D267: the target ladder owns its exits (the runners)
     try:
@@ -11821,8 +11847,14 @@ def _place_tpo(t, st):
     legs = t.get("legs") or []
     px = round(entry * (0.8 if legs else 1.2), 2)
     try:
-        ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
-                              limit_price=px)
+        try:
+            ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
+                                  limit_price=px, tif="gtc")
+        except TypeError:
+            # the older venue doubles (and the pre-D284 interface) take no
+            # tif kwarg — the plain close still places (the day form)
+            ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
+                                  limit_price=px)
     except Exception as e:
         log(f"D266 TPO place failed {t.get('id')}: {e}")
         return

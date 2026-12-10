@@ -20,8 +20,8 @@ def check(name, got, want):
 
 CLOSES = []
 class _FakeT:
-    def close(self, trade, limit_price=None, qty=None):
-        CLOSES.append((trade, limit_price))
+    def close(self, trade, limit_price=None, qty=None, tif="day"):
+        CLOSES.append((trade, limit_price, tif))
         class _Ex:
             order_id = "tpo-1"; ok = True; reason = "q"
         return _Ex()
@@ -39,6 +39,7 @@ t = {"id": "T1", "status": "open_tradier", "entry": 6.10,
 CLOSES.clear()
 jp._place_tpo(t, {"open": {"T1": t}, "closed": {}})
 check("the TPO limit is 80% of the credit", CLOSES[0][1], 4.88)
+check("the TPO rides GTC (D284)", CLOSES[0][2], "gtc")
 check("the row carries the flag", t.get("_tpo"), True)
 check("the note names D266", ("D266" in (t.get("fill_note") or "")), True)
 
