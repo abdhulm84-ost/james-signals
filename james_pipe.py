@@ -3666,12 +3666,19 @@ def _conditional_advice(t):
     low = (t or "").lower()
     # the PERSON subject marks the guidance ('Low risk traders can book
     # gains' = who MAY); a scope subject ('all can book gains now') is the
-    # command and keeps the D227 unnamed-exit class alive.
+    # command and keeps the D227 unnamed-exit class alive. D283: the
+    # situational JUDGE arbitrates the modal class with the position
+    # context (the user: "understand his comments based on the screenshots
+    # or messages of positions... like how you understand my commands in
+    # english"); the failure keeps the regex verdict (the safe side).
     if re.search(r"\b(?:traders?|you|anyone|we|i|they|he|she|investors?|"
                  r"holders?|folks|people)\b[^.!?\n]{0,40}"
                  r"\b(?:can|could|may|might|should|would|will)\s+"
                  r"(?:\w+\s+){0,3}?(?:book|take|trim|cut|close|cover|exit)\w*\b",
                  low):
+        _j = situation_read(t, None, (_SIT_POS or {}).get("summary", ""))
+        if isinstance(_j, dict) and _j.get("kind"):
+            return _j["kind"] != "command"
         return True
     toks = low.replace(",", " ").replace(".", " ").replace(";", " ").split()
     fut = ("bounce", "hit", "break", "open", "dip", "pull", "rally",
@@ -7923,6 +7930,83 @@ def hermes_parse(text, photo=None):
     return None
 
 
+_SIT_CACHE = {}      # D283: the judge's memo (the ambiguous class is rare)
+_SIT_POS = {"summary": ""}   # the position context for the judge (per message)
+
+
+SITUATION_PREAMBLE = (
+    "You read James's trading channel for a PAPER-TRADE pipeline. His "
+    "English is situational — the SAME verb means different things with "
+    "different subjects and context ('Low risk traders can book gains' = "
+    "advice about who MAY act; 'all can book gains now' = a command that "
+    "moves the book; 'book gains when it bounces' = a level plan). Read "
+    "the message WITH the position context and classify it in plain "
+    "English. Return ONLY a JSON object:\n"
+    '  "kind": "command" | "advice" | "claim" | "plan" | "comment"\n'
+    '  "intent": "exit" | "hold" | "entry" | "add" | "none"\n'
+    '  "target": the position/instrument he means, or null\n'
+    '  "note": one sentence of plain-English reasoning\n'
+    "command = the imperative that moves a position NOW; advice = the "
+    "guidance about who may act; claim = the result statement ('made over "
+    "20% overnight'); plan = the future level. Never invent.\n\n")
+
+
+def situation_read(text, photo=None, positions=""):
+    """D283 (2026-12-11, the user: "his english verbs mostly situational so
+    our pipe we need to understand his comments based on the screenshots or
+    messages of positions... like how you understand my commands in
+    english"): the SITUATIONAL JUDGE — the LLM reads his message WITH the
+    position/photo context and classifies it the way a human would (the
+    advice-vs-command-vs-claim-vs-plain in plain English). The verdict
+    ADVISES the classification; the deterministic gates still govern every
+    order (the judge never places or cancels anything). Returns
+    {kind, intent, target, note} or None (the failure = the regex layer
+    decides, the fail-closed). Memoized per (text, positions) — the
+    ambiguous class is rare and the hermes budget stays small."""
+    import hashlib
+    key = hashlib.md5((str(text) + "|" + str(positions))[:2000].encode()).hexdigest()
+    if key in _SIT_CACHE:
+        return _SIT_CACHE[key]
+    try:
+        ctx = (SITUATION_PREAMBLE
+               + "MESSAGE:\n" + (text or "")[:600]
+               + "\n\nPOSITION CONTEXT:\n" + (positions or "(none held)")[:800]
+               + "\n\nReturn the JSON object now.")
+        qf = HERE / "_situation_query.txt"
+        qf.write_text(ctx, encoding="utf-8")
+        import tempfile
+        cmd = ["cmd", "/c", CFG["hermes_bin"], "chat",
+               "--query-file", str(qf), "-Q", "--in", str(HERE),
+               "--provider", CFG["hermes_provider"], "-m", CFG["hermes_model"]]
+        if photo and Path(photo).exists():
+            cmd += ["--image", str(photo)]
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
+                                    errors="replace") as _of, \
+             tempfile.TemporaryFile(mode="w+", encoding="utf-8",
+                                    errors="replace") as _ef:
+            try:
+                r = subprocess.run(cmd, stdout=_of, stderr=_ef,
+                                   timeout=CFG.get("hermes_timeout", 180),
+                                   cwd=str(HERE))
+            except Exception:
+                return None
+            _of.seek(0)
+            out = _of.read()
+        js = extract_json(out)
+        if isinstance(js, dict) and js.get("kind"):
+            v = {"kind": str(js.get("kind") or "").lower()[:12],
+                 "intent": str(js.get("intent") or "").lower()[:8],
+                 "target": js.get("target"),
+                 "note": str(js.get("note") or "")[:120]}
+            if len(_SIT_CACHE) > 200:
+                _SIT_CACHE.clear()
+            _SIT_CACHE[key] = v
+            return v
+    except Exception:
+        pass
+    return None
+
+
 def validate_card(card, text=""):
     """(ok, reason, normalized card). Strict on direction; lenient on levels."""
     if not isinstance(card, dict):
@@ -10792,6 +10876,15 @@ def _process_message_inner(text, msg_id, msg_dt, photo, st, stale=False):
     # underlying isn't parsed yet, so the tag carries classification + action;
     # the flow verdict fills once parse names the instrument (post-parse re-tag).
     _message_tag_on_arrival(text, msg_id, None)
+    # D283: the situational judge's CONTEXT — what we hold right now (the
+    # screenshots/positions the user says disambiguate his English).
+    try:
+        _SIT_POS["summary"] = "; ".join(
+            f"{tid} {t.get('instrument')} qty={t.get('qty')} "
+            f"entry={t.get('entry')} {t.get('status')}"
+            for tid, t in list((st.get("open") or {}).items())[:8])
+    except Exception:
+        _SIT_POS["summary"] = ""
     age_min = (time.time() - msg_dt) / 60 if msg_dt else 0
     old = age_min > CFG["catchup_max_age_min"]
     # photo-only charts carry the signal in the image — only skip truly empty ones
