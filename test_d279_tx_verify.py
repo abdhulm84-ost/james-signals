@@ -109,5 +109,23 @@ ec.tx_verify_pass({"open": {"T1": t}})
 check("one decision per position per session day",
       len(CLOSED) == _n, str(CLOSED))
 
+# (7) D286: the min-hold — the fresh entry's noise never exits (the AVGO
+#     autopsy: the T-x exited 1 min after entry at -110 on mark noise)
+import time as _t2
+_t_fresh = _t(entry=15.25, opened=_t2.strftime("%Y-%m-%d %H:%M:%S",
+                                  _t2.localtime(_t2.time() - 120)))  # 2 min
+ec.flow_side = lambda under: ("BEARISH", "test", 1)
+run(_t_fresh, 14.15)   # the AVGO shape: entry 15.25, mark -7%
+check("the fresh entry's in-band loss HOLDS (the D286 min-hold)",
+      not CLOSED and not [r for r in ROWS if r.get("event") == "TXEXIT"],
+      str([(r.get("event")) for r in ROWS]))
+
+# (8) the escape hatch: the fresh entry's -40%+ loss still exits now
+_t_deep = _t(entry=15.25, opened=_t2.strftime("%Y-%m-%d %H:%M:%S",
+                                 _t2.localtime(_t2.time() - 120)))
+run(_t_deep, 24.0)    # the deep loss (the long marked up >40% over entry)
+check("the fresh entry's deep loss escapes immediately",
+      bool(CLOSED), str(CLOSED))
+
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

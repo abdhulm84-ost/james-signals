@@ -396,7 +396,36 @@ def tx_verify_pass(st):
                     continue          # the runway stretch — the D154 pass governs
                 if str(t.get("_tx_done") or "") == today:
                     continue          # one decision per position per day
-                t["_tx_done"] = today
+                # D286 (2026-12-11, the AVGO autopsy: the T-x exited ONE
+                # MINUTE after entry at -110 on mark noise — the user: "how
+                # would have been better"): the verify waits out the entry's
+                # breathing room (the D154 min-hold mirror, 30 min here —
+                # the T-x is the NEAR-EXPIRY ladder and needs its own).
+                # The verdicts still ROW from entry (the evidence); only
+                # the EXITS wait. An immediate-loss escape hatch stays: a
+                # loss beyond 2x the TPO band (the -20% x2 = -40%) exits
+                # before the hold expires.
+                try:
+                    _opn = time.mktime(time.strptime(
+                        str(t.get("opened") or "")[:19], "%Y-%m-%d %H:%M:%S"))
+                except (ValueError, TypeError):
+                    _opn = 0
+                _age_ok = (now - _opn) > float(
+                    jp.CFG.get("tx_min_hold_s", 1800))
+                if not _age_ok:
+                    try:
+                        _mk0 = jp.spread_mark(t) if t.get("legs")                             else jp.opt_mark(t)
+                    except Exception:
+                        _mk0 = None
+                    _en0 = float(t.get("entry") or 0)
+                    if not (_mk0 and _en0):
+                        t["_tx_done"] = today
+                        continue
+                    _pl0 = (float(_mk0) - _en0) / _en0 * (
+                        -1 if str(t.get("direction")) == "short" else 1)
+                    if _pl0 > -0.40:
+                        t["_tx_done"] = today
+                        continue     # the noise inside the band -> hold
                 under = t.get("opt_underlying") or t.get("underlying") \
                     or t.get("symbol") or ""
                 if not _budget_take():
