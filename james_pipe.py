@@ -1372,6 +1372,7 @@ def close_trade_bb(t, reason, st):
             save_state(st)
             return
         log(f"bb close FAILED {t['symbol']}: {r['reason']} — stays open")
+        _close_fail_guard(t, r.get("reason"))        # D288
         return
     t["pnl"] = round((1 if t["direction"] == "long" else -1) *
                      (r["price"] - t["entry"]) * (t["qty"] or 0), 2)
@@ -3024,6 +3025,7 @@ def close_option(t, exit_premium, qty_close, reason, st):
             f"{round(exit_premium * 0.97, 2)} order {oid} ({reason})")
     except Exception as e:
         log(f"opt close FAILED {t['opt_id']}: {e} — stays open")
+        _close_fail_guard(t, e)                      # D288
         return
     # book only on a REAL fill; otherwise hold as pending_close and reconcile
     t.update(close_order_id=oid, close_qty=qty_close,
@@ -8614,6 +8616,35 @@ def _cancel_entry(t, why, st):
         pass
 
 
+def _close_refusal_dead(reason):
+    """D288 (2026-12-11): the venue's EXPIRATION/market-shut refusal class —
+    'orders for PM-settled index options cannot be placed after market close
+    on expiration' (the TL5115 storm's exact reason). Once the venue says
+    this, no retry can ever close the contract: only the official-close
+    settlement can."""
+    _r = str(reason or "").lower()
+    # ONLY the terminal class. A bare "market is closed"/"outside regular"
+    # refusal is TRANSIENT (a live 12/18 contract trades again at the open)
+    # and must keep the plain D201 30-min backoff — never _close_dead.
+    return any(x in _r for x in ("after market close on expiration",
+                                 "on expiration", "pm-settled",
+                                 "has expired", "expired contract"))
+
+
+def _close_fail_guard(t, reason):
+    """D288: every immediate close-fail must arm the D201 backoff. The fail
+    paths returned WITHOUT setting `_close_retry_at`, so the top-of-function
+    backoff never engaged and manage_once re-fired the close every cycle
+    (TL5115: a 'close FAILED' ALERT every ~90s from 16:22 ET)."""
+    try:
+        t["_close_retry_at"] = time.time() + 1800
+        if _close_refusal_dead(reason):
+            t["_close_dead"] = True
+            t["_close_retry_at"] = time.time() + 6 * 3600
+    except Exception:
+        pass
+
+
 def close_trade(t, exit_price, reason, st):
     # D201 (2026-12-01): the close-attempt BACKOFF. A rejecting venue (the
     # market shut / the sandbox's dying day) turned the D137 ladder into a
@@ -8639,6 +8670,7 @@ def close_trade(t, exit_price, reason, st):
         ex = _TRADIER().place_stock(t["symbol"], side, t["qty"] or 1)
         if not ex.ok:
             t["fill_note"] = f"close FAILED: {ex.reason}"
+            _close_fail_guard(t, ex.reason)          # D288
             ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
             push(f"⚠️ CLOSE FAILED {t['symbol']} — {ex.reason}", st)
             save_state(st)
@@ -8694,6 +8726,29 @@ def close_trade(t, exit_price, reason, st):
                 return
             book_tradier_close(t, _mk, st)
             return
+        # D288 (2026-12-11, the user's "no silly errors"): an expired /
+        # expiring-today option after the bell has NO close left — the venue
+        # refuses PM-settled closes on expiration and the contract settles
+        # at the official close. Route to the expiry settle instead of the
+        # retry storm (TL5115: a close-FAILED ALERT every cycle from 16:22
+        # ET into a refusal that can never clear).
+        _exp = str(t.get("expiry") or "")
+        if (_exp and _exp <= us_today().isoformat()
+                and not market_open_now()):
+            t["_close_dead"] = True
+            t["_close_retry_at"] = time.time() + 6 * 3600
+            if "D288" not in str(t.get("fill_note") or ""):
+                t["fill_note"] = (t.get("fill_note") or "") + (
+                    f" | D288 expired {t.get('expiry')} post-bell — "
+                    f"settles at the official close")
+                ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
+                push(f"⌛ {t['id']} {t.get('instrument')} — expired at the "
+                     f"bell, close is impossible; settles at the official "
+                     f"close (D288)", st)
+                log(f"D288 {t['id']}: expired {t.get('expiry')} post-bell — "
+                    f"routed to expiry settle")
+                save_state(st)
+            return
         _cq = t.pop("close_qty", None) or t.get("qty") or 1
         # D135+D137 (2026-11-21): a MARKET multileg close legged in Friday's
         # crash open — the QQQ pair filled 9.31 NET on a 2-wide spread (legs a
@@ -8740,6 +8795,7 @@ def close_trade(t, exit_price, reason, st):
         ex = _venue_exec(t).close(t, limit_price=_lim, qty=_cq)
         if not ex.ok:
             t["fill_note"] = f"close FAILED: {ex.reason}"
+            _close_fail_guard(t, ex.reason)          # D288
             ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
             log(f"tradier close FAILED {t['id']}: {ex.reason} — stays open")
             push(f"⚠️ CLOSE FAILED {t['instrument']} {t['id']} — {ex.reason}\n"
@@ -8785,6 +8841,7 @@ def close_trade(t, exit_price, reason, st):
             log(f"tiger SELL close {t['symbol']} qty {t['qty']} LMT {round(exit_price * 0.998, 2)} order {oid} ({reason})")
         except Exception as e:
             log(f"tiger close FAILED {t['symbol']}: {e} — position stays open")
+            _close_fail_guard(t, e)                  # D288
             return
     was_tiger = t["status"] == "open_tiger"
     if t["status"] in ("pending", "pending_open"):
@@ -9570,12 +9627,24 @@ def settle_expired(st):
         return
     for t in list(st.get("open", {}).values()):
         exp = str(t.get("expiry") or "")
-        if not exp or exp >= us_today().isoformat():
+        if not exp:
+            continue
+        _today = us_today().isoformat()
+        _same_day = (exp == _today)
+        if exp > _today:
+            continue
+        # D288: a same-day expiry may settle once the session is over (or the
+        # venue proved the close is dead). The pre-bell guard keeps the day's
+        # own closes first; after the bell the only truth left is the official
+        # close — a PM-settled 0DTE can neither close (venue refusal) nor wait
+        # for the date to roll (the TL5115 storm).
+        if _same_day and not (_session_closed_now() or t.get("_close_dead")):
             continue
         if t.get("status") not in ("open_tradier", "close_pending"):
             continue
         legs = t.get("legs") or []
-        if any(_occ_key(t, l) in pos for l in legs):
+        _dead = bool(t.get("_close_dead")) or (_same_day and _session_closed_now())
+        if not _dead and any(_occ_key(t, l) in pos for l in legs):
             continue                       # still at the broker: keep closing
         if t.get("close_order_id"):
             try:
@@ -11865,6 +11934,12 @@ def _place_tpo(t, st):
     50% (his 68% class = +7%). The tight stop and the TPO are a pair."""
     if str(t.get("status")) != "open_tradier":
         return
+    # D288: a dead close (the venue refused on expiration) or a retired TPO
+    # (re-place cap) owns no further upkeep — the stops and his exits govern.
+    if t.get("_close_dead") or t.get("_tpo_retired"):
+        return
+    if t.get("_tpo_retry_at") and time.time() < float(t["_tpo_retry_at"]):
+        return
     if t.get("_tpo"):
         # D284 (2026-12-11, the morning flag: "the orders are placed but
         # the books haven't banked" — the TPOs rode DAY orders and died at
@@ -11878,8 +11953,15 @@ def _place_tpo(t, st):
         except Exception:
             _ost, _opx = (None, None)
         if _ost in ("expired", "canceled", "cancelled", "rejected"):
+            if int(t.get("_tpo_replaces") or 0) >= 3:
+                t["_tpo_retired"] = True
+                log(f"D288 TPO {t.get('id')}: {_ost} x"
+                    f"{t.get('_tpo_replaces')} — re-place cap, giving up "
+                    f"(stops/his exits still govern)")
+                return
             log(f"D284 TPO {t.get('id')}: the order {_ost} — re-placing as GTC")
             t["_tpo"] = False
+            t["_tpo_replaces"] = int(t.get("_tpo_replaces") or 0) + 1
         elif _ost in ("new", "accepted", "pending_new", "accepted_for_bidding"):
             # the STUCK order (the D285's pre-fix legs never filled): the
             # line passed long ago and the order still works = the stuck
@@ -11891,7 +11973,18 @@ def _place_tpo(t, st):
             _tpx = float(t.get("tpo_px") or 0)
             _tat = float(t.get("tpo_at") or 0)
             if (_mk and _tpx and float(_mk) < _tpx
-                    and time.time() - _tat > 600):
+                    and time.time() - _tat > 600
+                    and market_open_now()):
+                # D288: the stuck signature (the mark through the line while
+                # the order still works) only exists while the tape runs —
+                # overnight an unfilled GTC is a HEALTHY rest, not a stuck
+                # order (TL5101: cancel/re-place every 10 min all night).
+                if int(t.get("_tpo_replaces") or 0) >= 3:
+                    t["_tpo_retired"] = True
+                    log(f"D288 TPO {t.get('id')}: stuck x"
+                        f"{t.get('_tpo_replaces')} — re-place cap, giving up "
+                        f"(stops/his exits still govern)")
+                    return
                 try:
                     _TRADIER().cancel(t.get("tpo_id") or "")
                 except Exception:
@@ -11899,6 +11992,7 @@ def _place_tpo(t, st):
                 log(f"D284 TPO {t.get('id')}: stuck at {_tpx:g} (the mark "
                     f"{float(_mk):g}) — re-placing")
                 t["_tpo"] = False
+                t["_tpo_replaces"] = int(t.get("_tpo_replaces") or 0) + 1
             else:
                 return
         else:
@@ -11924,6 +12018,16 @@ def _place_tpo(t, st):
                                   limit_price=px)
     except Exception as e:
         log(f"D266 TPO place failed {t.get('id')}: {e}")
+        t["_tpo_retry_at"] = time.time() + 1800      # D288
+        return
+    if not getattr(ex, "ok", True):
+        # D288: a refused placement is NOT a resting order — never mark the
+        # _tpo guard on a no-op (TL5115 logged "resting" with tpo_id=None).
+        _why = str(getattr(ex, "reason", "") or "")
+        log(f"D288 TPO place refused {t.get('id')}: {_why[:120]}")
+        if _close_refusal_dead(_why):
+            t["_close_dead"] = True
+        t["_tpo_retry_at"] = time.time() + 1800
         return
     t["_tpo"] = True
     t["tpo_px"] = px

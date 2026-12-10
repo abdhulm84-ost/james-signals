@@ -30,6 +30,7 @@ def check(name, cond, why=""):
 CLOSES = []
 jp.save_state = lambda st: None
 jp.push = lambda t, s: None
+jp.market_open_now = lambda: True   # D288 fixture: close-path checks are in-session
 jp.ledger_row = lambda r: None
 jp.time.sleep = lambda s: None
 jp.spread_credit_mid = lambda *a, **k: 7.0

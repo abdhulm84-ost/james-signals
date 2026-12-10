@@ -27,6 +27,7 @@ def check(name, cond, why=""):
 PLACED = []
 jp.save_state = lambda st: None
 jp.push = lambda t, s: None
+jp.market_open_now = lambda: True   # D288 fixture: close-path checks are in-session
 jp.ledger_row = lambda r: None
 jp._load_book = lambda: jp.Book()
 jp._save_book = lambda b: None

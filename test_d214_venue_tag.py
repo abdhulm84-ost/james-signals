@@ -62,6 +62,7 @@ jp._TRADIER = lambda: _FakeTradier()
 alpaca_exec.AlpacaOptionsExecutor = _FakeAlpaca
 jp.save_state = lambda st: None
 jp.push = lambda t, s: None
+jp.market_open_now = lambda: True   # D288 fixture: close-path checks are in-session
 jp.ledger_row = lambda r: None
 jp.time.sleep = lambda s: None
 jp.spread_credit_mid = lambda *a, **k: 6.2
