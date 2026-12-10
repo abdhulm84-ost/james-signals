@@ -353,6 +353,103 @@ def advise(norm, text, msg_id, st, under=None, legs=None, tcredit=None,
     return out
 
 
+def tx_verify_pass(st):
+    """D279 (2026-12-10, the user: "when dates approaches the system
+    verifying the UW tape on direction if it is does in correct way no
+    issue or if possible exit with less loss or minimal loss"): the T-x
+    DIRECTION VERIFY for the near-expiry stretch (the DTE <= 2 — the
+    "not much time" class). The ladder:
+      * direction CONFIRMS our stance -> hold to settle (the "no issue"
+        line; the max-gain settle + the D266 TPO govern the rest)
+      * direction NOT confirmed + under water -> the MINIMAL-LOSS exit now
+        (the realized small loss beats the max-loss settle)
+      * direction NOT confirmed + in profit -> the note only (a winner is
+        never cut — the D154 rule)
+      * unknown/MIXED tape + under water -> the hard line: no time is left
+        to wait for the tape — the exit (my addition to the user's rule).
+    Idempotent: one decision per position per session day (the _tx_done
+    stamp). Rollback: cfg tx_verify_enabled=false."""
+    try:
+        import datetime as _dt
+        import james_pipe as jp
+        if not jp.CFG.get("tx_verify_enabled", True):
+            return
+        today = jp.us_session_for_today().isoformat()
+        now = time.time()
+        for tid, t in list((st.get("open") or {}).items()):
+            try:
+                if not isinstance(t, dict):
+                    continue
+                if str(t.get("status")) != "open_tradier":
+                    continue
+                if not (t.get("legs") or t.get("opt_id")):
+                    continue
+                exp = str(t.get("expiry") or "")[:10]
+                if not exp:
+                    continue
+                try:
+                    dte = (_dt.date.fromisoformat(exp)
+                           - jp.us_session_for_today()).days
+                except Exception:
+                    continue
+                if dte > 2:
+                    continue          # the runway stretch — the D154 pass governs
+                if str(t.get("_tx_done") or "") == today:
+                    continue          # one decision per position per day
+                t["_tx_done"] = today
+                under = t.get("opt_underlying") or t.get("underlying") \
+                    or t.get("symbol") or ""
+                if not _budget_take():
+                    return
+                side, _det, _age = flow_side(under)
+                stance = _stance(t.get("legs"), t.get("direction"))
+                mark = None
+                try:
+                    mark = jp.spread_mark(t) if t.get("legs") else jp.opt_mark(t)
+                except Exception:
+                    mark = None
+                entry = float(t.get("entry") or 0)
+                losing = None
+                if mark and entry:
+                    losing = (mark > entry) if str(
+                        t.get("direction")) == "short" else (mark < entry)
+                confirmed = bool(side and stance and side != "MIXED"
+                                 and side == stance)
+                if confirmed:
+                    jp.ledger_row({**t, "event": "TXVERIFY", "msg_id": tid,
+                                   "reason": f"T-{dte} verify: the {side} tape "
+                                             f"CONFIRMS our {stance} — holding to "
+                                             f"settle (D279)"})
+                    jp.push("✅ T-%d VERIFY (%s %s): the %s tape confirms our %s "
+                            "stance — holding to settle (the max-gain line)."
+                            % (dte, tid, t.get("instrument"), side, stance), st)
+                    continue
+                if losing:
+                    jp.ledger_row({**t, "event": "TXEXIT", "msg_id": tid,
+                                   "reason": f"T-{dte} verify: the direction NOT "
+                                             f"confirmed ({side or 'unknown'} vs "
+                                             f"our {stance or '?'}) and under water "
+                                             f"(mark {mark:g} vs entry {entry:g}) "
+                                             f"— the minimal-loss exit (D279)"})
+                    jp.push("🟡 T-%d VERIFY (%s %s): the direction is NOT confirmed "
+                            "(%s vs our %s) and the position is under water — "
+                            "exiting at the minimal loss rather than riding to the "
+                            "max-loss settle." % (dte, tid, t.get("instrument"),
+                                                  side or "unknown",
+                                                  stance or "?"), st)
+                    jp.close_trade(t, mark,
+                                   f"T-{dte} direction not confirmed (D279)", st)
+                else:
+                    t.setdefault("flow_notes", []).append(
+                        {"ts": now,
+                         "note": f"T-{dte} verify: {side or 'unknown'} vs "
+                                 f"{stance or '?'} but in profit — held"})
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+
 def flow_exit_pass(st):
     """D154 — the EXIT half (unparked 2026-11-24): flow flip exits LOSERS
     only, never winners. For each open option position (RTH, past min-hold,

@@ -9501,6 +9501,10 @@ def manage_once(st):
     try:
         import entry_confidence as _ec
         _ec.flow_exit_pass(st)
+        # D279: the T-x direction verify (the near-expiry ladder — the
+        # user: "when dates approaches the system verifying the UW tape on
+        # direction ... no issue or if possible exit with less loss")
+        _ec.tx_verify_pass(st)
     except Exception as e:
         log(f"flow-exit pass failed: {type(e).__name__}: {e}")
     for t in list(st.get("open", {}).values()):
@@ -11108,7 +11112,21 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
     # can still be captured at his price, fill-or-nothing).
     _fill_done = bool(norm.get("img_fill")
                       or re.search(r"\bFILLED\b", _moi_u))
-    if _fill_done:
+    # D278 (2026-12-10, the user: "this can be risky as it shud trade
+    # tomorrow not much time ... but 12/18 is what something we can trade
+    # as it time to analysis with best possible entry"): the RUNWAY carve
+    # — a multi-day fill-lag class (the expiry >= 3 sessions out) is still
+    # tradeable; the entry rides at HIS number (the fill-or-nothing limit,
+    # the D199), 1 lot (the bounded risk). The short-dated (the next-day/
+    # 0DTE) keeps the D275 score-only line ("not much time").
+    _runway = 0
+    try:
+        _runway = (_date.fromisoformat(str(norm.get("expiry") or "")[:10])
+                   - us_session_for_today()).days
+    except Exception:
+        _runway = 0
+    _fill_entry_ok = bool(_fill_done and _runway >= 3)
+    if _fill_done and not _fill_entry_ok:
         if _ticket_open:
             log(f"msg {msg_id}: fill-lag class (the fill is posted) — "
                 f"score-only, the entry moment passed (D275)")
@@ -11158,8 +11176,10 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
             # after Reverse Buy' rode the reference phrase into the gate)
             or (is_profit_report(text) and not _ticket_open)
             # D275: the fill-lag class scores only — the fill is posted,
-            # the entry moment has passed (exits still routed above)
-            or _fill_done
+            # the entry moment has passed (exits still routed above).
+            # D278: the MULTI-DAY carve — the runway class enters at his
+            # number instead (the score-only stays for the short-dated).
+            or (_fill_done and not _fill_entry_ok)
             or (plan_deferred(text) and not entry_language(text))
             or predictive_entry(text)
             or not (entry_language(text) or has_tradeable_content(text)
@@ -11314,6 +11334,13 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
         log(f"no-trade msg {msg_id}: {reason_text(norm, text)[:70]}")
         save_state(st)
         return
+    # D278: the fill-lag RUNWAY entry is always 1 lot (the bounded risk —
+    # the late entry is the corrected entry, never the sized one) and rides
+    # at HIS number (the text credit = the fill-or-nothing limit, D199).
+    if _fill_entry_ok:
+        norm["qty"] = 1
+        log(f"msg {msg_id}: the fill-lag runway entry (D278) — 1 lot at his "
+            f"number, fill-or-nothing")
     # TEXT-WINS GUARD: the brain sometimes labels a real ENTRY as "exit" in a
     # batch (the CVNA 62C bracket was misclassified as an SPX500 exit and lost).
     # If the text is a clear entry (trade command + strike + premium) and is NOT
