@@ -1256,6 +1256,32 @@ def retry_open_bb(t, st):
     open a stale signal — a call from hours ago must not fill at a new price.
     While the venue is SHUT the entry waits and its timer does not move."""
     bb = bbc()
+    age_h = open_hours_between(t.get("opened", now()))
+    # D287: the RUNWAY-class resting entries (the GTC form) are the MARKET's
+    # call — no clock expiry; the thesis-death guard is their only stop.
+    if str(t.get("tif") or "") == "gtc":
+        try:
+            _mk = spread_mark(t) if t.get("legs") else opt_mark(t)
+        except Exception:
+            _mk = None
+        _en = float(t.get("entry") or 0)
+        if _mk and _en and float(_mk) < _en * 0.90:
+            try:
+                _TRADIER().cancel(t.get("order_id") or "")
+            except Exception:
+                pass
+            t["status"], t["pnl"] = "closed", 0.0
+            t["fill_note"] = (f"thesis dead ({float(_mk):g} vs {float(_en):g} "
+                              f"— past the correction window) — the resting "
+                              f"entry cancelled (D287)")
+            st.setdefault("closed", {})[t["id"]] = t
+            st.get("open", {}).pop(t["id"], None)
+            ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+            log(f"D287 thesis-death cancel {t['id']}: {t['fill_note']}")
+            push(f"🟡 THESIS DEAD ({t['id']}): the mark {float(_mk):g} vs his "
+                 f"{float(_en):g} — the resting entry cancelled (the market "
+                 f"decided).", st)
+        return
     if not market_open_now():
         if "queued" not in (t.get("fill_note") or ""):
             t["fill_note"] = "entry queued — market shut, opens on the open"
@@ -7615,16 +7641,36 @@ def open_multileg_tradier(norm, text, msg_id, st):
                 push("⚠️ MULTI-LEG %s (msg %s) — no position taken" % (st_u, msg_id), st)
             else:
                 t["status"] = "pending_entry"
-                t["fill_note"] = (f"entry resting ({st_u or 'no status'}) — cancels if "
-                                  f"unfilled in {CFG['max_open_retry_hours']}h")
+                # D287 (2026-12-11, the user: "market dynamics shud decide
+                # rather me calling out"): the RUNWAY class rests GTC — the
+                # market decides the fill at his number (the pullback or
+                # nothing); the thesis-death guard is its only stop. The
+                # short-dated keeps the 6h TTL (the session-bounded).
+                try:
+                    _runway = ((_date.fromisoformat(str(t.get("expiry") or "")[:10])
+                                - us_session_for_today()).days >= 3)
+                except Exception:
+                    _runway = False
+                if _runway:
+                    rec.tif = "gtc"
+                    t["tif"] = "gtc"
+                    t["fill_note"] = (f"entry resting ({st_u or 'no status'}) — "
+                                      f"GTC at his number; the market decides (D287)")
+                else:
+                    t["fill_note"] = (f"entry resting ({st_u or 'no status'}) — cancels if "
+                                      f"unfilled in {CFG['max_open_retry_hours']}h")
                 ledger_row({**norm, "event": "PENDING", "msg_id": msg_id,
                             "instrument": under, "order_id": ex.order_id,
                             "reason": t["fill_note"], "raw": (text or "")[:80]})
                 log(f"multileg entry resting {ex.order_id} — fill check armed")
-                push("%s⏳ MULTI-LEG RESTING (msg %s): %s | order %s — not filled; "
-                     "cancels in %sh if still resting"
-                     % ("🎲 LOTTO " if is_lotto else "", msg_id, under, ex.order_id,
-                        CFG["max_open_retry_hours"]), st)
+                if _runway:
+                    push("⏳ MULTI-LEG RESTING (msg %s): %s | order %s — GTC at his "
+                         "number; the market decides (the D287)" % (msg_id, under, ex.order_id), st)
+                else:
+                    push("%s⏳ MULTI-LEG RESTING (msg %s): %s | order %s — not filled; "
+                         "cancels in %sh if still resting"
+                         % ("🎲 LOTTO " if is_lotto else "", msg_id, under, ex.order_id,
+                            CFG["max_open_retry_hours"]), st)
                 # D119: lifecycle — trade pending
                 try:
                     import trade_lifecycle as _tlc

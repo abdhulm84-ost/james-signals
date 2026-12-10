@@ -137,13 +137,16 @@ class AlpacaOptionsExecutor:
         direction = (getattr(rec, "direction", "") or "long").lower()
         limit = abs(getattr(rec, "credit", 0) or 0) or None
         ids, errs = [], []
+        # D287: the entry TIF rides the record — the runway class rests GTC
+        # (the market decides the fill), the rest keep the day form.
+        _tif = getattr(rec, "tif", None) or "day"
         for l in legs:
             act = (getattr(l, "action", "buy") or "buy").lower()[:1]
             right = (getattr(l, "right", "call") or "c").lower()[:1]
             sym = build_occ_symbol(root, expiry, right, float(l.strike))
             side = "buy" if act == "b" else "sell"
             qty = int(getattr(l, "qty", 0) or getattr(rec, "qty", 1) or 1)
-            r = self._submit(sym, side, qty, limit)
+            r = self._submit(sym, side, qty, limit, tif=_tif)
             if r["ok"]:
                 oid = (r.get("data") or {}).get("id")
                 ids.append(str(oid))
