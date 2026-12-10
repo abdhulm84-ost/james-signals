@@ -3652,8 +3652,27 @@ def _conditional_advice(t):
     'book gains when it bounces' waits for the bounce (that is a LEVEL, not
     a command now). The observation/hedge scope stays live: 'when you see
     7380/7400 in gains, book gains on it' (the 4910 shape), 'Pl book gains
-    if still holding', 'If online book gains'."""
+    if still holding', 'If online book gains'.
+
+    D282 (2026-12-11, msg 5084 'Low risk traders can book gains' — the
+    user: "both corresponding to the claim but he took the trade"): the
+    MODAL-advice form — the verb behind can/could/may/might/should/would/
+    will is the GUIDANCE ('Low risk traders CAN book gains' = who may),
+    never the command. The bare imperative ('Pl book gains') carries no
+    modal and still exits. Without this, the D224 segment fallback read
+    'book gains' as the imperative and the unnamed scope would close the
+    green book on an ADVICE (the D67 class) — only the D243 market-shut
+    window stopped it live."""
     low = (t or "").lower()
+    # the PERSON subject marks the guidance ('Low risk traders can book
+    # gains' = who MAY); a scope subject ('all can book gains now') is the
+    # command and keeps the D227 unnamed-exit class alive.
+    if re.search(r"\b(?:traders?|you|anyone|we|i|they|he|she|investors?|"
+                 r"holders?|folks|people)\b[^.!?\n]{0,40}"
+                 r"\b(?:can|could|may|might|should|would|will)\s+"
+                 r"(?:\w+\s+){0,3}?(?:book|take|trim|cut|close|cover|exit)\w*\b",
+                 low):
+        return True
     toks = low.replace(",", " ").replace(".", " ").replace(";", " ").split()
     fut = ("bounce", "hit", "break", "open", "dip", "pull", "rally",
            "drop", "run", "reach", "come", "turn", "cross", "recover",
