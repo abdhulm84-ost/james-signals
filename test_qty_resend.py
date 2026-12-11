@@ -77,14 +77,15 @@ jp._TRADIER_INST = _FakeTradier()
 # ---- resolve_qty: ambiguity -> 1, image qty authoritative, clamped ----
 check("qty: no qty -> 1", jp.resolve_qty(None) == 1)
 check("qty: missing keys -> 1", jp.resolve_qty(None, "", "x") == 1)
-# D218 (2026-12-03, user lifted the qty-1 ceiling): the standard size is
-# lots_per_trade (3) flat; a stated size wins within the ceiling.
-check("qty: image -6 -> 3 (D218 ceiling 3)", jp.resolve_qty(-6) == 3)
-check("qty: string '6' -> 3 (D218 ceiling 3)", jp.resolve_qty("6") == 3)
+# 2026-12-11 (the user's rule: "we made 3 instead 1 lot"): the ceiling is
+# 1 lot through the proof period; a stated size clamps to it. Their word
+# restores the higher ceiling.
+check("qty: image -6 -> 1 (the proof-period ceiling)", jp.resolve_qty(-6) == 1)
+check("qty: string '6' -> 1 (the proof-period ceiling)", jp.resolve_qty("6") == 1)
 check("qty: 0 -> 1", jp.resolve_qty(0) == 1)
-check("qty: 3.7 -> 3 (D218 ceiling applies to orders)", jp.resolve_qty(3.7) == 3)
+check("qty: 3.7 -> 1 (the ceiling applies to orders)", jp.resolve_qty(3.7) == 1)
 check("qty: 99 clamped to max_qty", jp.resolve_qty(99) == min(10, jp.CFG.get("max_qty", 10)))
-check("qty: first valid wins, capped at 3", jp.resolve_qty(None, 4) == 3)
+check("qty: first valid wins, capped at the ceiling", jp.resolve_qty(None, 4) == 1)
 
 # ---- _legs_sig: dicts and book tuples identify the same structure ----
 parser_legs = [{"action": "sell", "strike": 7745.0, "right": "call"},
@@ -142,8 +143,8 @@ jp.open_multileg_tradier(dict(norm), f"Sell SPX 7745C n Buy 7755C n collect $345
                          "903", st3)
 check("resend: D219 fresh re-call = the ADD (1 order)", len(PLACED) == 1)
 check("resend: no twin opened (1 pos)", len(st3["open"]) == 1)
-check("resend: +3 lots onto the 1-lot pos (total 4)",
-      st3["open"]["TL1"].get("qty") == 4,
+check("resend: the add clamps to 1 onto the 1-lot pos (total 2)",
+      st3["open"]["TL1"].get("qty") == 2,
       f"got {st3['open']['TL1'].get('qty')}")
 _rec = st3["open"]["TL1"].get("adds") or st3["open"]["TL1"].get("re_sends") or []
 check("resend: recorded on the open pos",
@@ -171,10 +172,10 @@ jp.open_multileg_tradier(norm5,
                          f"Sell SPX 7745C n Buy 7755C n collect $320 for {FUT_TXT} add more",
                          "905", st5)
 check("add: order placed", len(PLACED) == 1)
-check("add: +3 flat (D218) onto 1 = 4", st5["open"]["TL3"]["qty"] == 4,
+check("add: the add clamps to 1 onto 1 = 2", st5["open"]["TL3"]["qty"] == 2,
       f"got {st5['open']['TL3']['qty']}")
-check("add: weighted entry (4.25x1 + 3.20x3)/4 = 3.4625",
-      st5["open"]["TL3"]["entry"] == 3.4625,
+check("add: weighted entry (4.25x1 + 3.20x1)/2 = 3.725",
+      st5["open"]["TL3"]["entry"] == 3.725,
       f"got {st5['open']['TL3']['entry']}")
 check("add: recorded on pos", st5["open"]["TL3"].get("adds") and
       st5["open"]["TL3"]["adds"][0].get("msg_id") == "905")
@@ -193,9 +194,10 @@ norm6 = {"instrument": "SPX", "direction": "short", "entry": 3.2,
 jp.open_multileg_tradier(norm6,
                          f"Sell SPX 7745C n Buy 7755C n collect $320 for {FUT_TXT} double size",
                          "906", st6)
-check("double: adds held size (3)", PLACED and PLACED[0].qty == 3,
+check("double: the add clamps to the ceiling (held 3 -> add 1)",
+      PLACED and PLACED[0].qty == 1,
       f"got {PLACED[0].qty if PLACED else None}")
-check("double: total 6", st6["open"]["TL4"]["qty"] == 6)
+check("double: total 4", st6["open"]["TL4"]["qty"] == 4)
 
 # ---- same legs, different STATED expiry, silent -> still acked (safety:
 #      a wrong trade beats a missed one; the card flags it for the human) ----
@@ -289,7 +291,7 @@ normC.pop("entry", None)
 jp.open_multileg_tradier(normC, f"Sell SPX 7745C n Buy 7755C for {FUT_TXT}",
                          "914", stC)
 check("re-call without credit text: ADD rides the booked entry",
-      len(PLACED) == 1 and stC["open"]["TLC"].get("qty") == 4,
+      len(PLACED) == 1 and stC["open"]["TLC"].get("qty") == 2,
       f"placed {len(PLACED)}, qty {stC['open']['TLC'].get('qty')}")
 # D51 borrow still runs when the add CAP is exhausted (3 add events used):
 # the re-call falls to ack + shadow, and the shadow borrows the booked entry

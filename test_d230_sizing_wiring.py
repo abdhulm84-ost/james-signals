@@ -22,6 +22,9 @@ def check(name, cond, why=""):
 b = jpat.band_stats("SPX500|vertical_credit|bullish|1-2|thin|hold")
 check("D230: the SPX500 key resolves to the stored band (1W/8L)",
       b == (1, 8, 12), str(b))
+# the rule-logic regime (see test_d226): ceiling raised, restored at the end
+jp.CFG["lots_per_trade"] = 3
+jp.CFG["max_qty"] = 3
 check("D230: the red band now clamps the size to 1",
       jp.sized_qty(None, band=b) == 1, str(jp.sized_qty(None, band=b)))
 check("D230: the green band keeps the standard 3",
@@ -33,6 +36,10 @@ qty = jp.sized_qty(norm.get("qty"), band=None)
 norm["qty"] = qty
 check("D230: the stamped norm qty is the sized 3 (the order input)",
       norm["qty"] == 3 == qty, str(norm))
+jp.CFG["lots_per_trade"] = 1
+jp.CFG["max_qty"] = 1
+check("D230: the proof-period default is 1 lot (user 2026-12-11)",
+      jp.sized_qty(None) == 1, str(jp.sized_qty(None)))
 norm2 = {"qty": None}
 q2 = jp.sized_qty(norm2.get("qty"), band=(1, 8, 12))
 norm2["qty"] = q2

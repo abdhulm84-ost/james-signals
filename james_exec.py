@@ -275,7 +275,7 @@ class TradierExecutor:
                          "Accept": "application/json"},
                 data={"class": "equity", "symbol": sym, "side": side,
                       "quantity": qty, "type": "market",
-                      "duration": getattr(trade, "duration", "day")},
+                      "duration": "day"},
                 timeout=40)
             oid = (r.json().get("order") or {}).get("id")
             if oid:
@@ -288,7 +288,7 @@ class TradierExecutor:
                               reason=f"{type(e).__name__}: {e}")
 
     def close(self, trade: dict, limit_price: Optional[float] = None,
-              qty: Optional[int] = None) -> ExecResult:
+              qty: Optional[int] = None, tif: Optional[str] = None) -> ExecResult:
         """Close a Tradier position with CLOSE sides (buy_to_close/sell_to_close).
 
         Tradier rejects open sides on legs that cover a position ("must be
@@ -327,7 +327,7 @@ class TradierExecutor:
                 data = {"class": "option", "symbol": root, "side": side,
                         "quantity": qty or trade.get("qty") or 1,
                         "type": "limit" if limit_price else "market",
-                        "duration": getattr(trade, "duration", "day"),
+                        "duration": str(tif or trade.get("duration") or "day"),
                         "option_symbol": occ}
                 if limit_price:
                     data["price"] = round(abs(limit_price), 2)
@@ -335,7 +335,7 @@ class TradierExecutor:
                 data = {"class": "multileg", "symbol": root,
                         "type": "debit" if limit_price else "market",
                         "price": round(abs(limit_price or 0), 2),
-                        "duration": getattr(trade, "duration", "day"),
+                        "duration": str(tif or trade.get("duration") or "day"),
                         "quantity": qty or 1}
                 for i, leg in enumerate(legs[:4]):
                     strike, right, action = float(leg[0]), str(leg[1]), str(leg[2])

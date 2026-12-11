@@ -46,8 +46,8 @@ st = {"open": {
     "E-ATCAP": {"id": "E-ATCAP", "qty": 1, "status": "pending"},
 }}
 over = jp.d72_boot_cap(st)
-check("unsent pending row is capped to the 3-lot ceiling (D218)",
-      st["open"]["A-SENTLESS"]["qty"] == 3, str(st["open"]["A-SENTLESS"]["qty"]))
+check("unsent pending row is capped to the 1-lot proof-period ceiling",
+      st["open"]["A-SENTLESS"]["qty"] == 1, str(st["open"]["A-SENTLESS"]["qty"]))
 check("filled row keeps broker qty",
       st["open"]["B-FILLED"]["qty"] == 9, str(st["open"]["B-FILLED"]["qty"]))
 check("resting order row keeps order qty (book mirrors the order)",
@@ -106,7 +106,7 @@ check("single-option fill qty unchanged when it matches",
 t4 = {"id": "SYNC-C", "order_id": 779, "qty": 3,
       "legs": [[7600.0, "put", "sell"], [7590.0, "put", "buy"]]}
 jp.rebase_levels(t4, 5.0)
-check("missing broker qty -> book untouched",
+check("missing broker qty -> book untouched (stays the row's own 3)",
       t4["qty"] == 3, str(t4["qty"]))
 jp._TRADIER_INST = None
 

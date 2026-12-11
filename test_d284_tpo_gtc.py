@@ -98,21 +98,44 @@ ex._submit("SPY", "buy", 1, 5.0)
 check("the default TIF stays day (the exits unchanged)",
       SENT[-1].get("time_in_force") == "day", str(SENT[-1:]))
 
-# (5) D285: the close's leg limits — the net cap rides the BUY-to-close
-# wing only; the SELL-to-close wing goes to the market (the shared net
-# limit never fills — the TPO case)
-ex._call = lambda m, pth, b: SENT.append(b) or {"ok": True, "status": 200,
-                                                "data": {"id": "x"}}
+# (5) D285/D305: the close's net cap — the ATOMIC close (D290, 2026-12-11)
+# carries it as the PACKAGE limit (mleg sign: + = debit = what we pay to
+# close); the per-leg FALLBACK keeps D285: the cap rides the BUY-to-close
+# wing only, the SELL-to-close wing rides the market (a shared net limit
+# never fills — the TPO case).
+def _cap(m, pth, b=None, data_host=False):
+    if b is not None:
+        SENT.append(b)
+    return {"ok": True, "status": 200, "data": {"id": "x"}}
+
+
+def _nomleg(m, pth, b=None, data_host=False):
+    if b is not None and b.get("order_class") == "mleg":
+        return {"ok": False, "status": 422, "reason": "mleg not supported"}
+    if b is not None:
+        SENT.append(b)
+    return {"ok": True, "status": 200, "data": {"id": "x"}}
+
+
+_T = {"legs": [[95.0, "put", "sell"], [90.0, "put", "buy"]],
+      "symbol": "SNDK", "opt_underlying": "SNDK", "expiry": "2026-12-18",
+      "direction": "short", "qty": 3}
+ex._call = _cap
 SENT.clear()
-ex.close({"legs": [[95.0, "put", "sell"], [90.0, "put", "buy"]],
-          "symbol": "SNDK", "opt_underlying": "SNDK", "expiry": "2026-12-18",
-          "direction": "short", "qty": 3},
-         limit_price=5.36, tif="gtc")
+ex.close(dict(_T), limit_price=5.36, tif="gtc")
+_m = SENT[-1] if SENT else {}
+check("the ATOMIC close carries the net cap as the package limit",
+      _m.get("order_class") == "mleg" and _m.get("limit_price") == "5.36"
+      and _m.get("time_in_force") == "gtc", str(_m))
+
+ex._call = _nomleg
+SENT.clear()
+ex.close(dict(_T), limit_price=5.36, tif="gtc")
 by_side = {b.get("side"): b for b in SENT}
-check("the buy-to-close wing carries the net cap",
+check("fallback: the buy-to-close wing carries the net cap",
       by_side.get("buy", {}).get("limit_price") == "5.36",
       str(by_side.get("buy")))
-check("the sell-to-close wing rides the market (D285)",
+check("fallback: the sell-to-close wing rides the market (D285)",
       "limit_price" not in by_side.get("sell", {}),
       str(by_side.get("sell")))
 

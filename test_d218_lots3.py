@@ -25,15 +25,15 @@ def check(name, cond, why=""):
         FAILS.append(name)
 
 
-# ---- 1. the standard size is 3 (the lots_per_trade default) --------------
-check("D218: the standard size is 3 lots",
-      jp.sized_qty(None) == 3 and jp.sized_qty(0) == 3, str(jp.sized_qty(None)))
+# ---- 1. the standard size is 1 (the 2026-12-11 proof-period rule) --------
+check("D218: the standard size is 1 lot (the user's 2026-12-11 rule)",
+      jp.sized_qty(None) == 1 and jp.sized_qty(0) == 1, str(jp.sized_qty(None)))
 
 # ---- 2. a stated size wins within the ceiling ---------------------------
-check("D218: a stated size wins (2 stays 2)",
-      jp.sized_qty(2) == 2, str(jp.sized_qty(2)))
-check("D218: the ceiling clamps a stated 5 to 3",
-      jp.sized_qty(5) == 3, str(jp.sized_qty(5)))
+check("D218: a stated size clamps to the proof-period ceiling (2 -> 1)",
+      jp.sized_qty(2) == 1, str(jp.sized_qty(2)))
+check("D218: the ceiling clamps a stated 5 to 1",
+      jp.sized_qty(5) == 1, str(jp.sized_qty(5)))
 check("D218: a stated 1 stays 1 (his 1C words)",
       jp.sized_qty(1) == 1, str(jp.sized_qty(1)))
 
@@ -47,10 +47,13 @@ check("D218: resolve_qty alone still defaults ambiguity to 1",
 
 # ---- 5. the config governs both the ceiling and the default -------------
 jp.CFG["lots_per_trade"] = 2
-check("D218: lots_per_trade is honoured (config 2 -> 2)",
+jp.CFG["max_qty"] = 3
+check("D218: lots_per_trade is honoured (config 2 -> 2, ceiling raised)",
       jp.sized_qty(None) == 2, str(jp.sized_qty(None)))
-jp.CFG["lots_per_trade"] = 3
-check("D218: restored to 3", jp.sized_qty(None) == 3, str(jp.sized_qty(None)))
+jp.CFG["lots_per_trade"] = 1
+jp.CFG["max_qty"] = 1
+check("D218: restored to the 1-lot proof-period default",
+      jp.sized_qty(None) == 1, str(jp.sized_qty(None)))
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

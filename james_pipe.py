@@ -173,7 +173,12 @@ def load(p, default):
 
 
 def save_state(st):
-    STATE.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    # D301 (2026-12-11): atomic write — the hottest write in the system was a
+    # bare write_text; a crash mid-write truncates state (the ledger-truncation
+    # incident class). tmp + os.replace everywhere.
+    _tmp = STATE.with_suffix(".json.tmp")
+    _tmp.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    _tmp.replace(STATE)
 
 # ------------------------------------------------------------ durable queue
 # DESIGN #1 (2026-11-18). The in-memory asyncio.Queue lost everything on a
@@ -1148,7 +1153,7 @@ def open_trade_tradier_stock(card, msg_id, st, why_bb):
         time.sleep(3)
         st_o, fill = _tradier_close_status(ex.order_id)
         su = (st_o or "").upper()
-        if "FILL" in su:
+        if _st_is_filled(su):
             rebase_levels(t, fill)
             t["status"] = "open_tradier_stock"
             t["fill_note"] += f" | filled @ {fill or 'mkt'}"
@@ -2709,7 +2714,7 @@ def open_option_trade(card, msg_id, st, text=None):
             time.sleep(3)
             st_o, fill = _tradier_close_status(ex.order_id)
             su = (st_o or "").upper()
-            if "FILL" in su:
+            if _st_is_filled(su):
                 _sig_e = t.get("entry")      # D139: signal, before rebase overwrites
                 rebase_levels(t, fill)
                 t["fill_note"] = ex.reason + (f" | filled @ {fill}" if fill else "")
@@ -2839,6 +2844,16 @@ def book_option_close(t, exit_px, qty_close, reason, st):
     save_state(st)
 
 
+def _st_is_filled(s):
+    """D293 (2026-12-11): 'FILL' in status matches PARTIALLY_FILLED — every
+    booking gate must match the EXACT terminal state."""
+    return str(s or "").strip().lower() == "filled"
+
+
+def _st_is_partial(s):
+    return str(s or "").strip().lower() == "partially_filled"
+
+
 def _tradier_close_status(oid):
     try:
         return _TRADIER().order_fill(oid)
@@ -2887,6 +2902,16 @@ def book_tradier_close(t, fill_px, st):
         t["prod_pnl"] = None
     t["exit_price"], t["exit_ts"] = fill_px, now()
     t.pop("close_order_id", None)
+    # D291 (2026-12-11): any exit booking cancels the resting TPO — a live
+    # take-profit over a closed position re-opens the account (the double-
+    # close class). The TPO's own fill books through here too (idempotent).
+    if t.get("tpo_id"):
+        try:
+            _venue_exec(t).cancel(t.get("tpo_id"))
+        except Exception:
+            pass
+        t.pop("tpo_id", None)
+        t["_tpo"] = False
     if part:
         t["qty"] = (t.get("qty") or 1) - size
         t["status"] = open_status
@@ -2932,7 +2957,7 @@ def check_tradier_close(t, st):
     if st_close is None:
         return
     s = st_close.upper()
-    if "FILLED" in s and fill is not None:
+    if _st_is_filled(s) and fill is not None:
         book_tradier_close(t, fill, st)
     elif any(x in s for x in ("CANCEL", "REJECT", "EXPIRED", "FAILED")):
         t.pop("close_order_id", None)
@@ -2962,9 +2987,16 @@ def check_tradier_close(t, st):
             _age = 0
         if _age > 1800:
             try:
-                _TRADIER().cancel(t.get("close_order_id"))
-            except Exception:
-                pass                    # cancel best-effort; revert regardless
+                _ok_z, _why_z = _venue_exec(t).cancel(t.get("close_order_id"))
+            except Exception as e:
+                _ok_z, _why_z = False, str(e)
+            # D295 (2026-12-11): never pop the id without a terminal
+            # confirmation (D173) — a failed cancel leaves the old close LMT
+            # resting and the re-fire stacks a duplicate (the x523 class).
+            if not _ok_z:
+                t["lim_at"] = time.time()
+                log(f"D295 zombie cancel failed {t['id']}: {_why_z} — id kept")
+                return
             t.pop("close_order_id", None)
             t.pop("lim_at", None)
             t.pop("lim_refresh", None)
@@ -2989,6 +3021,12 @@ def close_option(t, exit_premium, qty_close, reason, st):
     cfg, trade, _ = tiger()
     qty_close = max(1, min(qty_close, t["qty"] or 1))
     if trade is None:
+        return
+    if t.get("status") == "pending_close":
+        # D294-state (2026-12-11): a second exit on an opt row whose close
+        # already rests must NOT fall into the never-filled void (it booked
+        # PnL 0 and retired the row while the real close LMT still worked —
+        # the x523 exit-dedupe hole). A resting close books on its own fill.
         return
     if t.get("status") != "open_opt":
         # entry never filled — cancel the resting BUY, book zero, never sell
@@ -3032,7 +3070,7 @@ def close_option(t, exit_premium, qty_close, reason, st):
              close_reason=reason, close_premium=exit_premium)
     time.sleep(2)
     status, fill = _order_fill(trade, oid)
-    if fill and status and "FILLED" in status:
+    if fill and _st_is_filled(status):
         book_option_close(t, fill, qty_close, reason, st)
         return
     t["status"] = "pending_close"
@@ -5276,11 +5314,9 @@ def _close_status(t):
         try:
             import alpaca_exec
             ex = alpaca_exec.AlpacaOptionsExecutor()
-            r = ex._call("GET", f"/orders/{oid}")
-            d = (r.get("data") or {})
-            _s = str(d.get("status") or "")
-            _f = d.get("filled_avg_price")
-            return _s, (float(_f) if _f not in (None, "") else None)
+            # D291: delegate to order_fill — it fans out composite ids and
+            # aggregates package fills (the raw GET 404'd on id1,id2).
+            return ex.order_fill(oid)
         except Exception:
             return None, None
     return _tradier_close_status(oid)
@@ -7593,7 +7629,7 @@ def open_multileg_tradier(norm, text, msg_id, st):
             time.sleep(3)
             st_o, fill = _tradier_close_status(ex.order_id)
             st_u = (st_o or "").upper()
-            if "FILL" in st_u:
+            if _st_is_filled(st_u):
                 rebase_levels(t, fill)
                 # FILL GATE: a credit spread fill far off the CARD credit means
                 # the card is misattributed or the credit was mis-read (3811
@@ -7697,6 +7733,9 @@ def ledger_row(row):
     # returned nothing. Stamp it when missing; caller-supplied ts still wins.
     row = dict(row)
     row.setdefault("ts", now())
+    # D296 (2026-12-11): the join key — callers pass {**t} which carries id,
+    # never trade_id; 8,869 of 9,026 rows lost their trade join.
+    row.setdefault("trade_id", row.get("id"))
     _LEDGER_MSGS.add(str(row.get("msg_id")))
     _led = LEDGER
     if _is_test_run() and _led.name == "signals.csv":
@@ -8417,7 +8456,10 @@ def _market_judge(t, st):
     # the death tests (the can't-lose rule)
     if mk <= 0:
         return ("SKIP", f"mark {mk:g} is gone — the thesis is dead", None)
-    if stop and mk < stop:
+    _short = str(t.get("direction") or "").lower() != "long"
+    # D296 (2026-12-11): a SHORT's stop sits ABOVE entry — mk < stop is its
+    # healthy state; only the mirror (mk > stop) is the breach.
+    if stop and ((mk > stop) if _short else (mk < stop)):
         return ("SKIP", f"his stop {stop:g} breached at mark {mk:g} "
                         f"— we can't lose the trade", None)
     gap = abs(mk - entry) / entry
@@ -8433,20 +8475,24 @@ def _market_judge(t, st):
             S = _under_quote(t.get("opt_underlying") or t.get("symbol"))
         except Exception:
             pass
-        if S and strike and mk < 0.5 * entry:
+        if S and strike and ((mk < 0.5 * entry) if not _short
+                              else (mk > 1.5 * entry)):
             otm = ((strike - S) / S) if right == "call" else ((S - strike) / S)
-            if otm > 0.25:
+            # D296: for a short the death state is the premium DOUBLING into
+            # deep ITM (otm reads negative there); for a long it is the
+            # collapse into deep OTM.
+            if (otm > 0.25) if not _short else (otm < -0.25):
                 return ("SKIP", f"thesis dead: {otm:.0%} OTM vs spot "
                                 f"{S:,.2f} at mark {mk:g} (his {entry:g})",
                         None)
     # the gap class: the market is far past his number either way — we
     # cannot take HIS trade at a price he never contemplated
-    if mk > entry * 1.10:
-        return ("SKIP", f"gap class: mark {mk:g} is "
-                        f"{(mk / entry - 1):.0%} past his {entry:g} — "
+    if (mk > entry * 1.10) if not _short else (mk < entry * 0.90):
+        return ("SKIP", f"gap class: mark {mk:g} ran past his {entry:g} — "
                         f"park and verify", None)
     # the bounded correction (the thesis is alive, the market moved up)
-    if mk > entry * 1.02 and market_open_now():
+    if ((mk > entry * 1.02) if not _short else (mk < entry * 0.98)) \
+            and market_open_now():
         return ("CORRECTED", f"the market moved: {entry:g} -> {mk:g} "
                              f"(bounded, never chased)", round(mk, 2))
     return ("REST", "thesis alive — the order works", None)
@@ -8458,7 +8504,32 @@ def _d257_reprice(t, px, st):
     his stated absolutes). Mirrors the open_option_trade placement."""
     try:
         if t.get("order_id"):
-            _TRADIER().cancel(t.get("order_id"))
+            _venue_exec(t).cancel(t.get("order_id"))
+            # D299 (2026-12-11): verify the fill AFTER the cancel — the
+            # double-entry class (META 12-07: an invisible fill + this
+            # reprice = two buys for one call). A filled order is BOOKED,
+            # never re-entered (the D173 rule on the reprice path).
+            try:
+                _sf, _pf = _tradier_close_status(t.get("order_id"))
+            except Exception:
+                _sf, _pf = None, None
+            if _st_is_filled(_sf) and _pf:
+                try:
+                    rebase_levels(t, abs(float(_pf)))
+                except Exception:
+                    pass
+                t["status"] = "open_tradier"
+                t["fill_note"] = (f"fill found at the reprice cancel (D299) "
+                                  f"@ {float(_pf):g} — booked, no re-entry")
+                ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
+                log(f"D299 {t.get('id')}: reprice found a FILL — booked, "
+                    f"no re-entry")
+                try:
+                    _place_tpo(t, st)
+                except Exception:
+                    pass
+                save_state(st)
+                return
     except Exception as e:
         log(f"D257 stale cancel {t.get('order_id')}: {e}")
     try:
@@ -8467,15 +8538,19 @@ def _d257_reprice(t, px, st):
         strike = float(occ[-8:]) / 1000.0
         right = "call" if occ[-9] == "C" else "put"
         qty = int(t.get("qty") or 1)
-        _leg = _L(strike=strike, right=right, action="buy", qty=qty,
+        _short = str(t.get("direction") or "").lower() != "long"
+        _leg = _L(strike=strike, right=right,
+                  action=("sell" if _short else "buy"), qty=qty,
                   underlying=t.get("opt_underlying") or t.get("symbol"),
                   expiry=t.get("opt_expiry") or t.get("expiry"))
-        # the D139 buffered limit at the corrected price
-        _lim = round(float(px) * 1.15, 2)
+        # the D139 buffered limit at the corrected price (the repo's own
+        # 0.85/1.15 convention) — D296: a short re-prices on ITS side
+        _lim = round(float(px) * (0.85 if _short else 1.15), 2)
         _rec = _R(msg_id=t.get("msg_id"), ts=now(), cls=_M.OPTION_BRACKET,
                   action=_A.ENTRY, raw="",
                   underlying=t.get("symbol"), legs=[_leg], credit=_lim,
-                  qty=qty, expiry=t.get("expiry"), direction="long",
+                  qty=qty, expiry=t.get("expiry"),
+                  direction=("short" if _short else "long"),
                   stop=t.get("stop"), targets=list(t.get("targets") or []))
         try:
             if str(t.get("expiry")) > us_session_for_today():
@@ -8504,7 +8579,7 @@ def check_fill(t):
     try:
         o = trade.get_order(id=t["order_id"])
         status = str(getattr(o, "status", "")).upper()
-        if "FILLED" in status or "EXECUTED" in status:
+        if str(status or "").strip().lower() in ("filled", "executed"):
             fill = getattr(o, "avg_fill_price", None) or getattr(o, "fill_price", None)
             if fill:
                 t["entry"] = float(fill)
@@ -8598,7 +8673,7 @@ def _cancel_entry(t, why, st):
             st_after, fill_after = _close_status(t)
         except Exception:
             st_after, fill_after = None, None
-        if st_after and "FILL" in str(st_after).upper() and fill_after:
+        if st_after and _st_is_filled(st_after) and fill_after:
             log(f"cancel raced a FILL on {t.get('id')} — the book keeps the "
                 f"real position (D173)")
             return
@@ -8733,8 +8808,13 @@ def close_trade(t, exit_price, reason, st):
         # retry storm (TL5115: a close-FAILED ALERT every cycle from 16:22
         # ET into a refusal that can never clear).
         _exp = str(t.get("expiry") or "")
-        if (_exp and _exp <= us_today().isoformat()
-                and not market_open_now()):
+        # D291 (2026-12-11 full-stack scan): a PAST-DTE contract is dead at ANY
+        # clock — the post-bell-only gate let the 12/08 stubs re-place closes
+        # every cycle during US hours forever (the live storm). Same-day
+        # expiries keep the post-bell rule (the day's closes come first).
+        if (_exp and (_exp < us_today().isoformat()
+                      or (_exp <= us_today().isoformat()
+                          and not market_open_now()))):
             t["_close_dead"] = True
             t["_close_retry_at"] = time.time() + 6 * 3600
             if "D288" not in str(t.get("fill_note") or ""):
@@ -8749,7 +8829,10 @@ def close_trade(t, exit_price, reason, st):
                     f"routed to expiry settle")
                 save_state(st)
             return
-        _cq = t.pop("close_qty", None) or t.get("qty") or 1
+        # D292 (2026-12-11): close_qty STAYS on the row — book_tradier_close
+        # pops it at booking. Popping here made every trim book as a FULL
+        # close (the remainder rode unmanaged at the broker).
+        _cq = t.get("close_qty") or t.get("qty") or 1
         # D135+D137 (2026-11-21): a MARKET multileg close legged in Friday's
         # crash open — the QQQ pair filled 9.31 NET on a 2-wide spread (legs a
         # beat apart while the tape moved), booking -32,072 against the
@@ -9524,7 +9607,23 @@ def manage_armed(st):
 
 
 def _positions_now():
-    """{occ: qty} from the broker; {} on any failure."""
+    """{occ: qty} from the broker that HOLDS the book. D311 (2026-12-11): the
+    old read hit the Tradier SANDBOX while the book trades Alpaca — wrong-
+    account truth (the drift guard judged the wrong account) and stranded
+    settles. {} on empty, None on failure."""
+    if str(CFG.get("option_venue") or "").lower() == "alpaca":
+        try:
+            import alpaca_exec
+            ex = alpaca_exec.AlpacaOptionsExecutor()
+            r = ex._call("GET", "/positions")
+            out = {}
+            for p in ((r.get("data") or [])
+                      if isinstance(r.get("data"), list) else []):
+                out[str(p.get("symbol") or "").upper().replace(" ", "")] = int(
+                    float(p.get("qty") or 0))
+            return out
+        except Exception:
+            return None
     try:
         import urllib.request as _u
         from james_exec import TradierConfig
@@ -9649,9 +9748,14 @@ def settle_expired(st):
             continue
         legs = t.get("legs") or []
         _dead = bool(t.get("_close_dead")) or (_same_day and _session_closed_now())
-        if not _dead and (_pos_unknown or
-                          any(_occ_key(t, l) in pos for l in legs)):
+        _past = exp < _today
+        # D311 (2026-12-11): held legs always keep closing, but a PAST-DTE row
+        # must NEVER strand on an unknown broker view (the _pos_unknown wait
+        # held TL4973/4991/5005/5011 for three days). Live rows keep the guard.
+        if any(_occ_key(t, l) in pos for l in legs):
             continue                       # still at the broker: keep closing
+        if not (_dead or _past) and _pos_unknown:
+            continue                       # live row + broker view down: wait
         if t.get("close_order_id"):
             try:
                 _TRADIER().cancel(t["close_order_id"])
@@ -9682,7 +9786,17 @@ def settle_expired(st):
             if S is None:
                 continue                   # no print yet; try next cycle
             if legs:
-                pnl = _spread_expiry_pnl(legs, t.get("entry"), t.get("qty") or 0, S)
+                _e = t.get("entry")
+                # D310 (2026-12-11): the debit sign — parse_credit returns a
+                # positive magnitude and this path passed it raw, flipping
+                # every debit-structure settle (the D136 fix landed in the
+                # park/shadow paths, never here).
+                try:
+                    _e = (-abs(float(_e)) if _legs_are_debit(legs)
+                          else abs(float(_e))) if _e is not None else None
+                except (TypeError, ValueError):
+                    _e = t.get("entry")
+                pnl = _spread_expiry_pnl(legs, _e, t.get("qty") or 0, S)
             else:
                 occ = _occ_key(t, None)
                 tmult = 1 if t.get("direction") == "long" else -1
@@ -9786,7 +9900,7 @@ def manage_once(st):
             if t.get("executor") == "tradier":
                 st_o, fill = _tradier_close_status(t.get("order_id"))
                 su = (st_o or "").upper()
-                if "FILL" in su:
+                if _st_is_filled(su):
                     t["status"] = "open_tradier"
                     _place_tpo(t, st)
                     _sig_e = t.get("entry")  # D139: signal, before rebase overwrites
@@ -9829,7 +9943,7 @@ def manage_once(st):
                                 _sa, _fa = _tradier_close_status(t.get("order_id"))
                             except Exception:
                                 _sa, _fa = None, None
-                            if _sa and "FILL" in str(_sa).upper() and _fa:
+                            if _sa and _st_is_filled(_sa) and _fa:
                                 t["status"] = "open_tradier"
                                 _place_tpo(t, st)
                                 _sig2 = t.get("entry")
@@ -9918,6 +10032,17 @@ def manage_once(st):
                                 trade.cancel_order(id=t["order_id"])
                             except Exception as e:
                                 log(f"opt stale cancel failed {t['order_id']}: {e}")
+                    # D297 (2026-12-11): re-verify before the void (D130) — a
+                    # cancel that failed because the order FILLED must not
+                    # book "no position" over a live trade.
+                    try:
+                        _vf, _vp = _tradier_close_status(t.get("order_id"))
+                    except Exception:
+                        _vf, _vp = None, None
+                    if _st_is_filled(_vf):
+                        log(f"D297 {t['id']}: stale cancel raced a FILL — "
+                            f"left to the reconcile, not voided")
+                        continue
                     t["status"], t["pnl"] = "closed", 0.0
                     t["fill_note"] = (f"entry unfilled after {age_h:.1f}h — "
                                       f"cancelled, no position")
@@ -9957,7 +10082,7 @@ def manage_once(st):
             else:
                 st_o, _ = _tradier_close_status(t.get("close_order_id"))
                 su = (st_o or "").upper()
-                if "FILL" in su:
+                if _st_is_filled(su):
                     t["cancel_close"] = False
                     t["fill_note"] = ("⚠️ WRONG CLOSE FILLED despite cancel retry — "
                                       "re-open manually if needed")
@@ -9993,7 +10118,7 @@ def manage_once(st):
             # the TL3731 lesson is that uncancellable retry storms are how
             # every listener hole we found got starved.
             _st_c, _f_c = _tradier_close_status(t.get("close_order_id"))
-            if _st_c and "FILL" in _st_c.upper():
+            if _st_is_filled(_st_c):
                 check_tradier_close(t, st)       # it DID fill — book it
                 continue
             _r = int(t.get("lim_refresh") or 0)
@@ -10007,7 +10132,7 @@ def manage_once(st):
             # all day (every retry wrong-sided). Never pop the order id
             # without a terminal confirmation from the venue.
             _st2, _f2 = _tradier_close_status(t.get("close_order_id"))
-            if _st2 and "FILL" in _st2.upper():
+            if _st_is_filled(_st2):
                 check_tradier_close(t, st)       # it DID fill — book it
                 continue
             if not ok_c:
@@ -10135,7 +10260,7 @@ def manage_once(st):
             # resting multileg entry: book only on a real fill
             st_o, fill = _tradier_close_status(t.get("order_id"))
             st_u = (st_o or "").upper()
-            if "FILL" in st_u:
+            if _st_is_filled(st_u):
                 # D104: re-gate at the open. The entry was judged at parse
                 # time; the open may have moved against it.
                 if _fill_regate(t, st):
@@ -10154,7 +10279,7 @@ def manage_once(st):
                     except Exception:
                         ok_c = False
                     st_after, fill_after = _tradier_close_status(t.get("order_id"))
-                    still_filled = "FILL" in (st_after or "").upper()
+                    still_filled = _st_is_filled(st_after)
                     if still_filled:
                         _f = fill_after or fill
                         t["status"] = "open_tradier"
@@ -10240,6 +10365,14 @@ def manage_once(st):
                     ok_c, why_c = _TRADIER().cancel(t.get("order_id"))
                 except Exception as e:
                     ok_c, why_c = False, str(e)
+                # D297 (2026-12-11): a FAILED cancel is not a void — the order
+                # can still fill later with the book flat (the orphan class).
+                # Book zero only on a confirmed cancel; else back off (D130).
+                if not ok_c:
+                    t["_close_retry_at"] = time.time() + 1800
+                    log(f"D297 stale cancel failed {t['id']}: {why_c} — "
+                        f"stays pending, will re-verify")
+                    continue
                 t["status"], t["pnl"] = "closed", 0.0
                 t["fill_note"] = (f"entry unfilled >{CFG['max_open_retry_hours']} MARKET h — "
                                   f"cancel {'ok' if ok_c else 'FAILED: ' + why_c}, "
@@ -10293,7 +10426,7 @@ def manage_once(st):
         if t["status"] == "pending" and t.get("executor") == "tradier_stock":
             st_o, fill = _tradier_close_status(t.get("order_id"))
             su = (st_o or "").upper()
-            if "FILL" in su:
+            if _st_is_filled(su):
                 t["status"] = "open_tradier_stock"
                 rebase_levels(t, fill)
                 ledger_row({**t, "event": "ORDER", "reason": f"fill recheck @ {t['entry']}"})
@@ -10319,7 +10452,7 @@ def manage_once(st):
             if trade is None:
                 continue
             st_close, fill = _order_fill(trade, t.get("close_order_id"))
-            if fill and st_close and "FILLED" in st_close:
+            if fill and _st_is_filled(st_close):
                 book_option_close(t, fill, t.get("close_qty") or t["qty"],
                                   t.get("close_reason") or "close", st)
             elif st_close and any(x in st_close for x in
@@ -11435,13 +11568,16 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
                               f"entry verb — {cls}",
                     "raw": (text or "")[:160]})
         log(f"msg {msg_id}: exit-command precedence ({cls}) over entry verb")
-        if cls == "prediction":
+        if cls == "prediction" or (
+                cls in ("exit", "trim") and re.search(
+                    r"\b(will|should|expect)\w*\b[^.]{0,30}\d{1,3}\s*%",
+                    text or "", re.I)):
             # D289 (2026-12-11): a claim routed here by the word 'close' in
             # its MARKET sense ("SPX may close around 7075/7080 today", msg
-            # 5112) rowed the event but never reached the scoring ledger —
-            # the claim silently lost its settle. The claim SCORES; the exit
-            # route below still runs (the D227/D282 screens arbitrate any
-            # real command riding beside it).
+            # 5112) rowed the event but never reached the scoring ledger.
+            # D299: the trim+claim mirror — the main route scores exits that
+            # carry a claim ('Take 50% ... should make 100%'); this route must
+            # too. The claim SCORES; the exit route below still runs.
             record_prediction(norm, msg_id, text)
         handle_exit_update("exit", norm, msg_id, st, text)
         return
@@ -12009,6 +12145,15 @@ def _place_tpo(t, st):
                 t["_tpo_replaces"] = int(t.get("_tpo_replaces") or 0) + 1
             else:
                 return
+        elif _ost == "filled" and _opx is not None:
+            # D291 (2026-12-11): a FILLED take-profit BOOKS. The old else
+            # swallowed it — the book stayed open and the next stop/his-exit
+            # double-closed a flat position (or the TPO reversed the account).
+            log(f"D291 TPO {t.get('id')}: filled at {_opx} — banking")
+            t["close_reason"] = (t.get("close_reason")
+                                 or "TPO +20% filled (D266)")
+            book_tradier_close(t, float(_opx), st)
+            return
         else:
             return
     if t.get("targets"):
@@ -12020,7 +12165,14 @@ def _place_tpo(t, st):
     if not entry:
         return
     legs = t.get("legs") or []
-    px = round(entry * (0.8 if legs else 1.2), 2)
+    # D308 (2026-12-11): the factor follows the EXPOSURE, not legs-presence —
+    # short exposure buys back at 0.8x (the price must FALL 20%); long exposure
+    # sells at 1.2x. The old legs test sent short singles a marketable 1.2x
+    # buy-back (instant fill at a flat/loss instead of the +20% book).
+    _shortish = str(t.get("direction") or "").lower() != "long"
+    if legs:
+        _shortish = not _legs_are_debit(legs)
+    px = round(entry * (0.8 if _shortish else 1.2), 2)
     try:
         try:
             ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
@@ -12032,6 +12184,9 @@ def _place_tpo(t, st):
                                   limit_price=px)
     except Exception as e:
         log(f"D266 TPO place failed {t.get('id')}: {e}")
+        t["_tpo_replaces"] = int(t.get("_tpo_replaces") or 0) + 1   # D302
+        if int(t.get("_tpo_replaces") or 0) >= 3:
+            t["_tpo_retired"] = True
         t["_tpo_retry_at"] = time.time() + 1800      # D288
         return
     if not getattr(ex, "ok", True):
@@ -12041,6 +12196,9 @@ def _place_tpo(t, st):
         log(f"D288 TPO place refused {t.get('id')}: {_why[:120]}")
         if _close_refusal_dead(_why):
             t["_close_dead"] = True
+        t["_tpo_replaces"] = int(t.get("_tpo_replaces") or 0) + 1   # D302
+        if int(t.get("_tpo_replaces") or 0) >= 3:
+            t["_tpo_retired"] = True
         t["_tpo_retry_at"] = time.time() + 1800
         return
     t["_tpo"] = True
@@ -12080,32 +12238,85 @@ def _reconcile_resting_fills(st):
         oid = t.get("order_id")
         if not oid:
             continue
-        for _o in str(oid).split(","):
-            _o = _o.strip()
-            if not _o:
-                continue
+        # D290 (2026-12-11): the PACKAGE reader — the entry is the NET of the
+        # leg fills (sells minus buys), never one leg's price (the wing's 1.35
+        # booked -865 against a real -495; the D139 alert fired on the
+        # artifact). 'filled' now comes from the aggregate (every leg filled).
+        try:
+            st_o, fill = _tradier_close_status(oid)
+        except Exception:
+            st_o, fill = None, None
+        if _st_is_partial(st_o):
+            # D290: a partially-filled package is a BROKEN structure — the
+            # filled legs are live exposure. Rebuild the row on the FILLED
+            # legs and close those (never the intended package).
+            _lf = None
             try:
-                st_o, fill = _tradier_close_status(_o)
+                _lf = _venue_exec(t).leg_fills(oid)
             except Exception:
-                st_o, fill = None, None
-            if "FILL" in str(st_o or "").upper() and fill:
-                _sig = t.get("entry")
-                try:
-                    rebase_levels(t, fill)
-                except Exception:
-                    pass
+                _lf = None
+            _kept = []
+            for (_sym, _side, _fq, _px, _s2) in (_lf or []):
+                if _fq and str(_s2) == "filled":
+                    _m = re.match(r"[A-Z]+\d{6}([CP])(\d{8})", str(_sym))
+                    if _m:
+                        _kept.append([int(_m.group(2)) / 1000,
+                                      "call" if _m.group(1) == "C" else "put",
+                                      "buy" if str(_side) == "buy" else "sell"])
+            t["fill_note"] = (t.get("fill_note") or "") + (
+                " | D290 BROKEN STRUCTURE — partial package")
+            ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
+            push(f"\U0001f6a8 BROKEN STRUCTURE {t.get('id')} — partial "
+                 f"package; the filled legs are live exposure", st)
+            if _kept:
+                t["legs"] = _kept
                 t["status"] = "open_tradier"
-                t["fill_note"] = (f"fill reconciled at the exit door "
-                                  f"(D264) @ {fill}")
                 try:
-                    _warn_entry_fill(t, fill, _sig, st)
+                    close_trade(t, float(fill or 0), "D290 broken structure", st)
                 except Exception:
                     pass
-                ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
-                log(f"D264 reconcile {t.get('id')}: filled @ {fill} "
-                    f"(the exit door made it visible)")
-                _place_tpo(t, st)
-                break
+            continue
+        if _st_is_filled(st_o) and fill:
+            _called = None
+            try:
+                _called = abs(float(t.get("entry") or 0))
+            except (TypeError, ValueError):
+                _called = None
+            _sig = t.get("entry")
+            _net = abs(float(fill))
+            try:
+                rebase_levels(t, _net)
+            except Exception:
+                pass
+            t["status"] = "open_tradier"
+            t["fill_note"] = (f"fill reconciled at the exit door "
+                              f"(D264) @ {_net:g} net")
+            try:
+                _warn_entry_fill(t, _net, _sig, st)
+            except Exception:
+                pass
+            ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
+            log(f"D264 reconcile {t.get('id')}: filled @ {_net:g} net "
+                f"(the exit door made it visible)")
+            if _called and _net < 0.25 * _called:
+                # D294 fill-time gate (adopted 2026-12-11 under the user's fix
+                # mandate): a fill netting <25% of the called credit is a dead
+                # vehicle — flatten at once (the TL5115 1.35-vs-8.00 class).
+                # Downside: a volatile fill that recovers gets cut small; the
+                # cut is bounded to the filled package. Say the word to remove.
+                t["fill_note"] += (f" | D294 fill-time gate: net {_net:g} < 25% "
+                                   f"of called {_called:g} — flattening")
+                ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
+                push(f"\U0001f6a8 FILL-TIME GATE {t.get('id')} — net "
+                     f"{_net:g} vs called {_called:g}; flattening the dead "
+                     f"vehicle", st)
+                try:
+                    close_trade(t, _net, "D294 fill-time gate", st)
+                except Exception:
+                    pass
+                continue
+            _place_tpo(t, st)
+            continue
     try:
         save_state(st)
     except Exception:

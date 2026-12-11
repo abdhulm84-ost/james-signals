@@ -21,6 +21,7 @@ Run:  python entry_confidence.py --probe   # live flow latency probe (1 call)
 import datetime
 import json
 import pathlib
+import calendar
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -406,7 +407,7 @@ def tx_verify_pass(st):
                 # loss beyond 2x the TPO band (the -20% x2 = -40%) exits
                 # before the hold expires.
                 try:
-                    _opn = time.mktime(time.strptime(
+                    _opn = calendar.timegm(time.strptime(
                         str(t.get("opened") or "")[:19], "%Y-%m-%d %H:%M:%S"))
                 except (ValueError, TypeError):
                     _opn = 0
@@ -509,7 +510,7 @@ def flow_exit_pass(st):
                 # min-hold: never flow-exit a position younger than the
                 # window the flow evidence even covers
                 try:
-                    opened = time.mktime(time.strptime(
+                    opened = calendar.timegm(time.strptime(
                         str(t.get("opened"))[:19], "%Y-%m-%d %H:%M:%S"))
                 except (ValueError, TypeError):
                     opened = now

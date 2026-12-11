@@ -143,8 +143,8 @@ check("D179: a matching expiry triggers NO correction (no cancel/re-place)",
 check("D219: the fresh re-call with a matching date is the ADD (not an ack)",
       bool(_pos.get("adds")) and len(PLACED) == 1,
       str((_pos.get("adds"), len(PLACED))))
-check("D219: the add lands on the open position (+3 lots, D218)",
-      _pos.get("qty") == 4, str(_pos.get("qty")))
+check("D219: the add lands on the open position (+1, the proof-period cap)",
+      _pos.get("qty") == 2, str(_pos.get("qty")))
 
 if jp.PLACE.exists():
     jp.PLACE.unlink()

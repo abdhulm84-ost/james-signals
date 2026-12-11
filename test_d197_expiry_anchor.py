@@ -31,11 +31,16 @@ CLOSES = []
 jp.save_state = lambda st: None
 jp.push = lambda t, s: None
 jp.market_open_now = lambda: True   # D288 fixture: close-path checks are in-session
+# D291 doctrine (2026-12-11): a PAST-DTE contract settles, it never closes
+# (that gate was the storm) — the stop-fire fixtures run on a SAME-DAY 0DTE
+# in-session, and the non-0DTE case uses a later expiry below.
+jp.us_today = lambda: datetime.date(2026, 12, 4)
+jp._session_closed_now = lambda: False
 jp.ledger_row = lambda r: None
 jp.time.sleep = lambda s: None
 jp.spread_credit_mid = lambda *a, **k: 7.0
 jp.spread_mark = lambda t: 7.0          # the spike that fired the stops
-jp.us_session_for_today = lambda: datetime.date(2026, 11, 30)
+jp.us_session_for_today = lambda: datetime.date(2026, 12, 4)
 jp._mins_to_bell = lambda: 120          # pinned — the bell window is far
 
 
@@ -57,7 +62,7 @@ class _FakeTradier:
 jp._TRADIER = lambda: _FakeTradier()
 
 
-def run(expiry="2026-11-30", legs=None, spot=7312.0):
+def run(expiry="2026-12-04", legs=None, spot=7312.0):
     CLOSES.clear()
     jp._under_quote = lambda u: spot
     st = {"seen_msg": {}, "closed": {}, "alerts_today": 0, "shadow": {},
@@ -93,7 +98,7 @@ check("D197: a debit spread keeps its stops (no anchor)",
       run(legs=[[7345.0, "put", "buy"], [7335.0, "put", "sell"]],
           spot=7312.0) == ["T1"], str(CLOSES))
 check("D197: a non-0DTE keeps its stops (no anchor)",
-      run(expiry="2026-12-04", spot=7312.0) == ["T1"], str(CLOSES))
+      run(expiry="2026-12-18", spot=7312.0) == ["T1"], str(CLOSES))
 check("D197: an implausible spot print -> the stop runs (fail-safe)",
       run(spot=99999.0) == ["T1"], str(CLOSES))
 jp._mins_to_bell = lambda: 10           # the bell window

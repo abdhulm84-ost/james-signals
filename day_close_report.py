@@ -15,7 +15,13 @@ import sys
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
-DAY_START = "2026-11-30 10:00"   # UTC — the NZ-day boundary for this run
+# D321 (2026-12-11): runtime day boundary — the frozen constant made the
+# evening "REALIZED today" aggregate everything since Nov 30. The report runs
+# right after the US bell; the day = the US session date (ET), and the ledger
+# stamps exit_ts in UTC (ET midnight = 05:00 UTC in EST).
+import datetime as _dt  # noqa: E402
+_SESSION_DAY = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=5)).date()
+DAY_START = f"{_SESSION_DAY} 05:00"
 
 
 def main():
@@ -38,17 +44,22 @@ def main():
     L.append("STILL OPEN (mark):")
     for k, v in (st.get("open") or {}).items():
         try:
+            _at_cost = not v.get("_exit_mark")
             px = float(v.get("_exit_mark") or v.get("entry"))
             e = float(v.get("entry"))
             q = float(v.get("qty") or 1)
             if v.get("legs"):
-                upnl = (e - px) * 100 * q            # credit spread sold
+                # D322: sign by the exposure — debit spreads (long) gain when
+                # the mark RISES; the credit formula was applied to every row
+                upnl = ((px - e) if str(v.get("direction")) == "long"
+                        else (e - px)) * 100 * q
             else:
                 d = 1 if str(v.get("direction")) == "long" else -1
                 upnl = d * (px - e) * 100 * q
             mark += upnl
             L.append(f"  {k} {v.get('instrument')} entry {e} mark {px} "
-                     f"-> {upnl:+.2f} exp {v.get('expiry')}")
+                     f"-> {upnl:+.2f} exp {v.get('expiry')}"
+                     + (" (at cost — no mark)" if _at_cost else ""))
         except Exception:
             L.append(f"  {k} {v.get('instrument')} (mark n/a)")
     L.append(f"  open-mark total: {mark:+.2f}")
@@ -58,7 +69,7 @@ def main():
 
     # an expiry today that has not settled yet gets the plain math
     for k, v in (st.get("open") or {}).items():
-        if str(v.get("expiry") or "")[:10] == "2026-11-30":
+        if str(v.get("expiry") or "")[:10] == str(_SESSION_DAY):
             L.append(f"NOTE {k} expires TODAY and has not settled yet — "
                      f"the settle books it shortly.")
     L.append("")

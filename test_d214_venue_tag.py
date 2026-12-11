@@ -57,6 +57,10 @@ class _FakeAlpaca:
     def _call(self, *a, **k):
         return {"ok": True, "data": {"status": "filled", "filled_avg_price": 4.5}}
 
+    def order_fill(self, oid):
+        # the D265 venue-conformance contract — the fill-check reads this
+        return "filled", 4.5
+
 
 jp._TRADIER = lambda: _FakeTradier()
 alpaca_exec.AlpacaOptionsExecutor = _FakeAlpaca
@@ -72,7 +76,7 @@ jp._save_book = lambda b: None
 # ---- 1. the venue routing -------------------------------------------------
 t = {"id": "C1", "venue": "alpaca", "instrument": "COIN", "direction": "long",
      "entry": 4.5, "status": "open_tradier", "executor": "tradier", "qty": 1,
-     "opt_id": "COIN 261204C00110000", "expiry": "2026-12-04"}
+     "opt_id": "COIN 261204C00110000", "expiry": "2026-12-18"}
 CLOSED.clear()
 jp.close_trade(dict(t), 0, "test", {})
 check("D214: an alpaca-tagged trade closes on ALPACA",

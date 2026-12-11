@@ -564,8 +564,8 @@ jp.open_multileg_tradier(dict(NORMQ2),
                          "921", {"seen_msg": {}, "open": {}, "closed": {},
                                  "alerts_today": 0})
 _SPOTS["QQQ"] = 700.0
-check("sizing: 60% quality keeps the stated size, capped at the 3-lot ceiling (D218)",
-      PLACED and PLACED[0].qty == 3, str(PLACED[0].qty if PLACED else None))
+check("sizing: 60% quality keeps the stated size, capped at the 1-lot ceiling",
+      PLACED and PLACED[0].qty == 1, str(PLACED[0].qty if PLACED else None))
 
 # ---- prediction auto-settle ----
 import tempfile
@@ -1192,8 +1192,8 @@ _SPOTS["SPXW"] = _SPOTS["SPX"] = 7700.0
 _t1 = _tf_mod.NamedTemporaryFile(suffix=".jpg", delete=False); _t1.write(b"x"); _t1.close()
 _stTK = {"seen_msg": {}, "open": {}, "closed": {}, "alerts_today": 0}
 jp._parse_trade("", "X9", _t1.name, _stTK, 0)
-check("multi-TO-OPEN ticket: places the SPREAD (short), qty capped at the 3-lot ceiling (D218)",
-      PLACED and PLACED[0].direction == "short" and PLACED[0].qty == 3,
+check("multi-TO-OPEN ticket: places the SPREAD (short), qty capped at the 1-lot ceiling",
+      PLACED and PLACED[0].direction == "short" and PLACED[0].qty == 1,
       str([(r.direction, r.qty) for r in PLACED]))
 os.unlink(_t1.name)
 jp.extract_image_fields = _oei
@@ -1519,8 +1519,8 @@ jp.open_multileg_tradier({"instrument": "Bear Call Spread", "direction": "short"
                          "Bear Call Spread (Credit) SELL TO OPEN 25 SPXW 7630.000 C 11/06/26 BUY TO OPEN 25 SPXW 7640.000 C 11/06/26",
                          "3955c", {"seen_msg": {}, "open": {}, "closed": {},
                                    "alerts_today": 0})
-check("3955: ticket noise -> SPXW, qty capped at the 3-lot ceiling (D218)",
-      PLACED and PLACED[0].underlying == "SPXW" and PLACED[0].qty == 3,
+check("3955: ticket noise -> SPXW, qty capped at the 1-lot ceiling",
+      PLACED and PLACED[0].underlying == "SPXW" and PLACED[0].qty == 1,
       str((PLACED[0].underlying, PLACED[0].qty) if PLACED else None))
 
 # ---- symbol repair layer: park only if repair is exhausted ----

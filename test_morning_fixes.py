@@ -95,7 +95,7 @@ q55 = place("Sell 7560C n Buy 7570C n collect $550 to $560 for today", 6)
 # halving bites AT the 0.55 boundary -> 1 lot on the order.
 check("0.55 credit/width halves the capped 3 -> 1 (D218)", q55 == 1, str(q55))
 q56 = place("Sell 7560C n Buy 7570C n collect $560 to $570 for today", 6, "902")
-check("0.56 keeps full size, capped at the 3-lot ceiling (D218)", q56 == 3, str(q56))
+check("0.56 keeps full size, capped at the 1-lot ceiling", q56 == 1, str(q56))
 
 print(("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED"))
 raise SystemExit(0 if not FAILS else 1)

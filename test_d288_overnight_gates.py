@@ -259,8 +259,17 @@ t10 = _trade(id="TL10", entry=1.35, expiry="2026-12-09",
              legs=[[7075.0, "call", "sell"], [7085.0, "call", "buy"]])
 st10 = {"open": {"TL10": t10}, "closed": {}}
 jp.settle_expired(st10)
-check("an ordinary expired row waits when the broker view fails",
-      t10.get("status") == "open_tradier", str(t10.get("status")))
+check("a PAST-DTE row settles despite the broker-view failure (D311: never strand)",
+      t10.get("status") == "closed" and "expired" in str(t10.get("fill_note")),
+      f"status={t10.get('status')}")
+
+jp._session_closed_now = lambda: False          # in-session
+t11 = _trade(id="TL11", entry=1.35, expiry="2026-12-10",
+             legs=[[7075.0, "call", "sell"], [7085.0, "call", "buy"]])
+st11 = {"open": {"TL11": t11}, "closed": {}}
+jp.settle_expired(st11)
+check("a same-day row still waits (the pre-bell guard — no premature settle)",
+      t11.get("status") == "open_tradier", str(t11.get("status")))
 
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)

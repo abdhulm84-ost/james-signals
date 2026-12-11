@@ -57,25 +57,35 @@ class _Rec:
 
 
 res = ex.place(_Rec())
-# D269: the covered ordering — the BUY wing opens first (the venue
-# sees a covered short; the message order would send the naked sell)
-check("D202: a 2-leg spread submits per-leg with the right OCC symbols",
-      res.ok and len(SENT) == 2
-      and SENT[0][2]["symbol"] == "GS261201C07365000"
-      and SENT[0][2]["side"] == "buy" and SENT[1][2]["side"] == "sell",
-      str([(s[2].get("symbol"), s[2].get("side")) for s in SENT]))
-check("D202: the limit goes out at HIS credit (the D199 discipline)",
-      abs(float(SENT[0][2]["limit_price"]) - 7.55) < 1e-9,
-      str(SENT[0][2]))
+# D269/D290: the covered ordering — the BUY wing opens first (the venue
+# sees a covered short; the message order would send the naked sell). The
+# package now places ATOMICALLY: one mleg order, the buy wing as its first
+# leg (2026-12-11 — the per-leg lane is the fallback only).
+check("D202: a 2-leg spread places ATOMICALLY with the right OCC symbols",
+      res.ok and len(SENT) == 1
+      and (SENT[0][2] or {}).get("order_class") == "mleg"
+      and SENT[0][2]["legs"][0]["symbol"] == "GS261201C07365000"
+      and SENT[0][2]["legs"][0]["side"] == "buy"
+      and SENT[0][2]["legs"][1]["side"] == "sell",
+      str([(l.get("symbol"), l.get("side"))
+           for l in ((SENT[0][2] or {}).get("legs") or [])] if SENT else SENT))
+check("D202: the limit goes out at HIS credit (the D199 discipline; "
+      "mleg sign convention: positive = debit, so a credit = negative)",
+      SENT and abs(float(SENT[0][2]["limit_price"]) + 7.55) < 1e-9,
+      str(SENT[0][2].get("limit_price") if SENT else SENT))
 
 SENT.clear()
 res = ex.close({"symbol": "GS", "expiry": "2026-12-01", "qty": 1,
+                "direction": "short",
                 "legs": [[7350.0, "call", "sell"], [7365.0, "call", "buy"]]},
                limit_price=6.04)
-check("D202: the close mirrors the legs (the sold side buys back)",
-      res.ok and len(SENT) == 2
-      and SENT[0][2]["side"] == "buy" and SENT[1][2]["side"] == "sell",
-      str([(s[2].get("symbol"), s[2].get("side")) for s in SENT]))
+check("D202: the close mirrors the legs ATOMICALLY (the sold side buys back)",
+      res.ok and len(SENT) == 1
+      and (SENT[0][2] or {}).get("order_class") == "mleg"
+      and SENT[0][2]["legs"][0]["side"] == "buy"
+      and SENT[0][2]["legs"][1]["side"] == "sell",
+      str([(l.get("symbol"), l.get("side"))
+           for l in ((SENT[0][2] or {}).get("legs") or [])] if SENT else SENT))
 
 # ---- 3. the factory switch (fail-safe to Tradier) ------------------------
 jp._TRADIER_INST = None
