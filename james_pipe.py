@@ -11435,6 +11435,14 @@ def _parse_trade(text, msg_id, photo, st, tries, stale=False):
                               f"entry verb — {cls}",
                     "raw": (text or "")[:160]})
         log(f"msg {msg_id}: exit-command precedence ({cls}) over entry verb")
+        if cls == "prediction":
+            # D289 (2026-12-11): a claim routed here by the word 'close' in
+            # its MARKET sense ("SPX may close around 7075/7080 today", msg
+            # 5112) rowed the event but never reached the scoring ledger —
+            # the claim silently lost its settle. The claim SCORES; the exit
+            # route below still runs (the D227/D282 screens arbitrate any
+            # real command riding beside it).
+            record_prediction(norm, msg_id, text)
         handle_exit_update("exit", norm, msg_id, st, text)
         return
     # ENTRY GATE: the brain's action label is unreliable (it called "we are
