@@ -9623,8 +9623,13 @@ def settle_expired(st):
     longer holds the legs, book it at intrinsic from the official expiry close
     instead of retrying a dead order forever (BLK/PLTR/AD 7700C)."""
     pos = _positions_now()
+    # D288: the broker-view failure must not block the DEAD rows (the venue
+    # proved the close impossible — intrinsic is the only truth left). The
+    # fail-safe stays for ordinary rows: an unknown broker view keeps them
+    # waiting, never a premature settle.
+    _pos_unknown = pos is None
     if pos is None:
-        return
+        pos = {}
     for t in list(st.get("open", {}).values()):
         exp = str(t.get("expiry") or "")
         if not exp:
@@ -9644,7 +9649,8 @@ def settle_expired(st):
             continue
         legs = t.get("legs") or []
         _dead = bool(t.get("_close_dead")) or (_same_day and _session_closed_now())
-        if not _dead and any(_occ_key(t, l) in pos for l in legs):
+        if not _dead and (_pos_unknown or
+                          any(_occ_key(t, l) in pos for l in legs)):
             continue                       # still at the broker: keep closing
         if t.get("close_order_id"):
             try:

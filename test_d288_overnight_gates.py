@@ -242,5 +242,25 @@ jp._place_tpo(t8, st8)                       # within the backoff window
 check("the backoff window holds (no re-attempt inside it)",
       not fe.orders, str(fe.orders))
 
+# ------------------------------------------------ (7) settle vs broker-view
+# failure: the venue-proven dead rows settle anyway; ordinary rows wait.
+jp._positions_now = lambda: None               # the broker view fails
+t9 = _trade(id="TL9", entry=1.35, _close_dead=True,
+            legs=[[7075.0, "call", "sell"], [7085.0, "call", "buy"]])
+st9 = {"open": {"TL9": t9}, "closed": {}}
+jp._session_closed_now = lambda: True
+jp._expiry_close = lambda sym, day: 7046.57
+jp.settle_expired(st9)
+check("a dead row settles even when the broker view fails",
+      t9.get("status") == "closed" and "expired" in str(t9.get("fill_note")),
+      f"status={t9.get('status')}")
+
+t10 = _trade(id="TL10", entry=1.35, expiry="2026-12-09",
+             legs=[[7075.0, "call", "sell"], [7085.0, "call", "buy"]])
+st10 = {"open": {"TL10": t10}, "closed": {}}
+jp.settle_expired(st10)
+check("an ordinary expired row waits when the broker view fails",
+      t10.get("status") == "open_tradier", str(t10.get("status")))
+
 print("ALL PASS" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(0 if not FAILS else 1)
