@@ -7,7 +7,14 @@ Fields:
   underlying   : ticker or index symbol (e.g. "SPX", "QQQ", "AMZN", "SPXW")
   instrument   : the full label if shown (e.g. "SPXW 7,725 / 7,735 Calls")
   direction    : "long" | "short" | null
-  qty          : position size in CONTRACTS or lots (e.g. -5, 13, 15)
+  qty          : position size in CONTRACTS or lots (e.g. -5, 13, 15).
+                 On a POSITIONS TABLE the qty is the small SIGNED integer in
+                 the row (e.g. 15 or -15 — the sign shows the side); it is
+                 NEVER the dollar/P&L columns and never a price. On an order
+                 TICKET use the "FILLED with N filled" count — and if the
+                 ticket names TWO legs of a spread, N spans both legs (the
+                 per-leg position is N/2, e.g. 'FILLED with 30' on a vertical
+                 = 15 per leg).
   expiry       : expiration date "YYYY-MM-DD" ONLY if the date is FULLY
                  visible and readable in the screenshot. If the date line is
                  cut off, blurred or absent, return null — NEVER guess or
@@ -16,6 +23,12 @@ Fields:
                  the current/mark price (D152: 4550's avg 4.30 was read as
                  the current 4.35).
   fill_price   : the fill or mark price if shown
+  filled       : true when the ticket shows a COMPLETED FILL (the
+                 "FILLED with N filled at average" line), false when it is
+                 a placed-but-unfilled order, null when not shown. The
+                 fill-lag doctrine (the user 2026-12-10): a posted fill
+                 means the ENTRY MOMENT HAS PASSED — the message scores
+                 only, never trades.
   account      : "RH" | "Tradier" | "Funded" | "personal" | null (from any tag)
   pct          : the exact percentage shown (e.g. 14.61, 70) — the PRECISE number
   strikes      : array of strike prices shown [7725, 7735]

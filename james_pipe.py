@@ -2705,26 +2705,31 @@ def open_option_trade(card, msg_id, st, text=None):
             pass
         ex = _TRADIER().place(_rec)
         if ex.ok:
-            t["order_id"], t["status"] = ex.order_id, "open_tradier"
-            _place_tpo(t, st)
+            # D329 (2026-12-12): FIX GHOST POSITIONS - set status to pending_entry on placement,
+            # then verify fill before marking open_tradier (fixes ghost positions where
+            # order placed but never filled, leaving book in open_tradier with no venue position)
+            t["order_id"] = ex.order_id
+            t["status"] = "pending_entry"
             t["fill_note"] = ex.reason
+            opt_id = f"{under} {expiry}"  # D329: multileg identifier
             log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
-            # FILL VERIFICATION: acceptance is not a fill (AEHR was rejected and
-            # the book still showed it open for hours)
+            # FILL VERIFICATION: acceptance is not a fill - verify before marking open
             time.sleep(3)
             st_o, fill = _tradier_close_status(ex.order_id)
             su = (st_o or "").upper()
             if _st_is_filled(su):
                 _sig_e = t.get("entry")      # D139: signal, before rebase overwrites
                 rebase_levels(t, fill)
+                t["status"] = "open_tradier"
                 t["fill_note"] = ex.reason + (f" | filled @ {fill}" if fill else "")
                 _warn_entry_fill(t, fill, _sig_e, st)
+                _place_tpo(t, st)
             elif any(x in su for x in ("REJECT", "CANCEL", "EXPIRED", "FAILED")):
                 t["status"], t["pnl"] = "closed", 0.0
                 t["fill_note"] = f"entry order {su} — no position"
                 log(f"opt entry terminal at placement: {su}")
             else:
-                t["status"] = "pending"      # resting: manage polls/cancels
+                t["status"] = "pending_entry"      # resting: manage polls/cancels
         else:
             t["status"], t["fill_note"] = "order_failed", ex.reason
             log(f"opt Tradier failed: {ex.reason}")
@@ -7591,16 +7596,69 @@ def open_multileg_tradier(norm, text, msg_id, st):
                                                  or norm.get("stop")))
             if _d248:
                 _ml_stop = None
-            st.setdefault("open", {})[tid] = {
+            tid = f"TL{msg_id}"
+            _ml_legs = [(l.strike, l.right, l.action) for l in legs]
+            # D82: a credit spread with no stated stop gets one at the same
+            # convention as the single-leg path (1.4x credit), so the manage
+            # loop's stop block actually runs instead of being skipped.
+            _ml_stop = synth_spread_stop(_ml_legs, rec.credit)
+            # D248: the hold-to-level class gets NO synthesized stop —
+            # the real-spot persistent break / his words / the level / the
+            # bell are the exits (the mark-stop is the wrong-trade engine).
+            _d248 = _d248_class(expiry, _ml_legs,
+                                stated_stop=bool(norm.get("_levels_stated")
+                                                 or norm.get("stop")))
+            if _d248:
+                _ml_stop = None
+            # D329 (2026-12-12): FIX GHOST POSITIONS - set status to pending_entry on placement,
+            # then verify fill before marking open_tradier (same as open_option_trade pattern)
+            t_status = "pending_entry"
+            t_fill_note = ex.reason
+            t_order_id = ex.order_id
+            opt_id = f"{under} {expiry}"  # D329: multileg identifier
+            log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
+            # FILL VERIFICATION: acceptance is not a fill - verify before marking open
+            time.sleep(3)
+            st_o, fill = _tradier_close_status(ex.order_id)
+            su = (st_o or "").upper()
+            # Create local trade dict for fill verification (same pattern as single-leg)
+            t = {
                 "id": tid, "msg_id": msg_id, "instrument": under,
                 "direction": dirn, "entry": rec.credit, "qty": qty,
-                "expiry": expiry, "status": "open_tradier", "executor": "tradier",
+                "expiry": expiry, "status": "pending_entry", "executor": "tradier",
                 "venue": getattr(_TRADIER(), "venue", "tradier"),
                 "order_id": ex.order_id, "k": 1.0,
                 "legs": _ml_legs,
                 "replica_of": norm.get("replica_of"),
                 "structure": "fly" if len(legs) >= 4 else "vertical",
                 "opened": now(), "fill_note": ex.reason, "pnl": None,
+            }
+            if _st_is_filled(su):
+                _sig_e = t.get("entry")      # D139: signal, before rebase overwrites
+                rebase_levels(t, fill)
+                t_status = "open_tradier"
+                t_fill_note = ex.reason + (f" | filled @ {fill}" if fill else "")
+                _warn_entry_fill(t, fill, _sig_e, st)
+                _place_tpo(t, st)
+            elif any(x in su for x in ("REJECT", "CANCEL", "EXPIRED", "FAILED")):
+                t_status = "closed"
+                t_fill_note = f"entry order {su} - no position"
+                log(f"opt entry terminal at placement: {su}")
+                save_state(st)
+            else:
+                t_status = "pending_entry"      # resting: manage polls/cancels
+                save_state(st)
+            _place_tpo(t, st)
+            st.setdefault("open", {})[tid] = {
+                "id": tid, "msg_id": msg_id, "instrument": under,
+                "direction": dirn, "entry": rec.credit, "qty": qty,
+                "expiry": expiry, "status": t_status, "executor": "tradier",
+                "venue": getattr(_TRADIER(), "venue", "tradier"),
+                "order_id": t_order_id, "k": 1.0,
+                "legs": _ml_legs,
+                "replica_of": norm.get("replica_of"),
+                "structure": "fly" if len(legs) >= 4 else "vertical",
+                "opened": now(), "fill_note": t_fill_note, "pnl": None,
                 "exit_price": None, "exit_ts": None,
                 "targets": list(norm.get("targets") or []),
                 "stop": _ml_stop,

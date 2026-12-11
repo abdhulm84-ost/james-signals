@@ -1,0 +1,4 @@
+   label = f"{underlying} {strike:g}{right[0].upper()} {expiry[5:]}"
+
+    if any(t.get("opt_id") == opt_id for t in st.get("open", {}).values()):
+        log(f"opt: duplicate {opt_id} already in book — skip

@@ -1,0 +1,219 @@
+========================= close_qty site + close placement
+8745:                 push(f"⌛ {t['id']} {t.get('instrument')} — expired at the "
+8746:                      f"bell, close is impossible; settles at the official "
+8747:                      f"close (D288)", st)
+8748:                 log(f"D288 {t['id']}: expired {t.get('expiry')} post-bell — "
+8749:                     f"routed to expiry settle")
+8750:                 save_state(st)
+8751:             return
+8752:         _cq = t.pop("close_qty", None) or t.get("qty") or 1
+8753:         # D135+D137 (2026-11-21): a MARKET multileg close legged in Friday's
+8754:         # crash open — the QQQ pair filled 9.31 NET on a 2-wide spread (legs a
+8755:         # beat apart while the tape moved), booking -32,072 against the
+8756:         # position's true -7,941 defined-risk bound. Every close now carries a
+8757:         # LIMIT: credit spreads = debit min(width, mark x 1.30) — the width is
+8758:         # the mathematical ceiling (impossible packages refused), the 1.30
+8759:         # band refuses fills far from our own mark (MRNA's 1.41-vs-6.3 class);
+8760:         # single options = band around opt_mark (short: pay <= 1.30x mark,
+8761:         # long: accept >= 0.70x mark). A resting unfilled close is re-priced
+8762:         # with fresh marks by manage_once (max 2), then escapes to market —
+8763:         # exits can be delayed a cycle, never stranded (TL3731: cancels
+8764:         # bounded). No mark available -> D135 behaviour: width cap for
+8765:         # spreads, market for singles (never block an exit on a dead feed).
+8766:         _lim = None
+8767:         _lgs = t.get("legs") or []
+8768:         _is_reprice = bool(t.pop("_reprice", None))   # D137 manage-side refresh
+8769:         if not t.get("_lim_escape"):
+8770:             try:
+8771:                 _mk = spread_mark(t) if len(_lgs) > 1 else opt_mark(t)
+8772:             except Exception:
+8773:                 _mk = None
+8774:             if len(_lgs) > 1 and str(t.get("direction") or "").lower() != "long":
+8775:                 try:
+8776:                     _ks = [float(l[0]) for l in _lgs if l and l[0] is not None]
+8777:                 except (TypeError, ValueError):
+8778:                     _ks = []
+8779:                 if len(_ks) >= 2:
+8780:                     _w = round(max(_ks) - min(_ks), 2)
+8781:                     _lim = min(_w, round(float(_mk) * 1.30, 2)) if _mk else _w
+8782:                     # D140: real-spot anchor — a close above what the REAL
+8783:                     # print implies the package can be worth is a bad fill
+8784:                     # (Friday's legging), whatever our own mark says. Spot
+8785:                     # unavailable/implausible -> anchor off, band stands.
+8786:                     _S = _anchor_spot(t.get("instrument"), _lgs)
+8787:                     if _S:
+8788:                         _ac = anchor_close_cap(_lgs, _S)
+8789:                         if _ac is not None:
+8790:                             _lim = min(_lim, _ac) if _lim else _ac
+8791:             elif len(_lgs) <= 1 and _mk:
+8792:                 _b = round(float(_mk) * (1.30
+8793:                         if str(t.get("direction") or "").lower() != "long" else 0.70), 2)
+8794:                 _lim = _b if _b > 0 else None
+8795:         ex = _venue_exec(t).close(t, limit_price=_lim, qty=_cq)
+8796:         if not ex.ok:
+8797:             t["fill_note"] = f"close FAILED: {ex.reason}"
+8798:             _close_fail_guard(t, ex.reason)          # D288
+8799:             ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
+8800:             log(f"tradier close FAILED {t['id']}: {ex.reason} — stays open")
+8801:             push(f"⚠️ CLOSE FAILED {t['instrument']} {t['id']} — {ex.reason}\n"
+8802:                  f"position stays open, will retry", st)
+8803:             save_state(st)
+8804:             return
+8805:         t["close_order_id"], t["close_reason"] = ex.order_id, reason
+8806:         t["status"] = "close_pending"
+8807:         # D137: refresh bookkeeping — when the resting close is unfilled a
+8808:         # minute on, manage_once re-prices it against fresh marks (bounded).
+8809:         # A reprice keeps the count/escape; a fresh close event resets them.
+8810:         # D156 (2026-11-24): a close ladder that waits 60s a step gives away
+8811:         # fade spikes (PDD: target at 1.85 -> 4-minute ladder -> escape 1.20).
+8812:         # Every close now runs the FAST cadence (15s/step, still <=3 cancels
+8813:         # per event, then market-escape) — bounded exactly as before, just
+8814:         # quick enough to catch the move the trigger saw.
+8815:         t["lim_at"] = time.time()
+8816:         t.setdefault("_fast_close", True)
+8817:         t["lim_qty"] = _cq
+8818:         if not _is_reprice:
+8819:             t["lim_refresh"] = 0
+8820:             t.pop("_lim_escape", None)
+8821:         _lat = round(time.time() - _RCV.pop(str(t.get("msg_id")), time.time()), 1)
+8822:         t["exit_latency_s"] = _lat
+8823:         t["fill_note"] = f"close order {ex.order_id} placed ({reason}, {_lat}s)"
+8824:         ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
+8825:         log(f"tradier close SENT {t['id']} order {ex.order_id} ({reason})")
+8826:         push(f"🧾 CLOSE SENT {t['instrument']} {t['direction']} — {reason}\n"
+8827:              f"order {ex.order_id} — PnL books at the real fill, not a guess", st)
+8828:         save_state(st)
+8829:         return
+8830:     _, trade, _ = tiger()
+========================= _place_tpo full
+11931: def _place_tpo(t, st):
+11932:     """D266 (2026-12-09, the user binding HIS rule — msg 4987: "If we take
+11933:     any Overnight, pl create Limit orders at 20% gains so we dont miss
+11934:     booking gains"): every filled entry carries a PRE-PLACED take-profit
+11935:     at +20% — the booking becomes an order, not a hope. The TL4973/TL4991
+11936:     class (two exits missed to invisible fills, ~$1,100 paper) is the
+11937:     exact disease; his own rule is the cure. The credit spreads buy back
+11938:     at 0.8x the credit; the longs sell at 1.2x the entry. One placement
+11939:     per trade (the _tpo guard); the stops and his exit messages keep full
+11940:     precedence (they close sooner if they fire).
+11941: 
+11942:     D267 (2026-12-09, the user's rule-design norm: every binding rule
+11943:     ships with its downside and its handling): the TPO is SCOPED to the
+11944:     overnight/credit class. The flat +20% cap truncates the runners —
+11945:     the swings with STATED TARGETS (the CMCSA 1.5/1.9/2.4 ladder) own
+11946:     their exits (the asymmetric-up class) and skip the TPO. The math
+11947:     that scopes it: +20 vs -50 needs a 71% win rate; +20 vs -20 needs
+11948:     50% (his 68% class = +7%). The tight stop and the TPO are a pair."""
+11949:     if str(t.get("status")) != "open_tradier":
+11950:         return
+11951:     # D288: a dead close (the venue refused on expiration) or a retired TPO
+11952:     # (re-place cap) owns no further upkeep — the stops and his exits govern.
+11953:     if t.get("_close_dead") or t.get("_tpo_retired"):
+11954:         return
+11955:     if t.get("_tpo_retry_at") and time.time() < float(t["_tpo_retry_at"]):
+11956:         return
+11957:     if t.get("_tpo"):
+11958:         # D284 (2026-12-11, the morning flag: "the orders are placed but
+11959:         # the books haven't banked" — the TPOs rode DAY orders and died at
+11960:         # yesterday's bell while the winners rode on): a DEAD TPO order
+11961:         # clears the guard and re-places as GTC (his overnight rule needs
+11962:         # the order to survive the close — "pl create Limit orders at 20%
+11963:         # gains so we dont miss booking gains").
+11964:         try:
+11965:             _ost, _opx = _TRADIER().order_fill(
+11966:                 t.get("tpo_id") or "") or (None, None)
+11967:         except Exception:
+11968:             _ost, _opx = (None, None)
+11969:         if _ost in ("expired", "canceled", "cancelled", "rejected"):
+11970:             if int(t.get("_tpo_replaces") or 0) >= 3:
+11971:                 t["_tpo_retired"] = True
+11972:                 log(f"D288 TPO {t.get('id')}: {_ost} x"
+11973:                     f"{t.get('_tpo_replaces')} — re-place cap, giving up "
+11974:                     f"(stops/his exits still govern)")
+11975:                 return
+11976:             log(f"D284 TPO {t.get('id')}: the order {_ost} — re-placing as GTC")
+11977:             t["_tpo"] = False
+11978:             t["_tpo_replaces"] = int(t.get("_tpo_replaces") or 0) + 1
+11979:         elif _ost in ("new", "accepted", "pending_new", "accepted_for_bidding"):
+11980:             # the STUCK order (the D285's pre-fix legs never filled): the
+11981:             # line passed long ago and the order still works = the stuck
+11982:             # form. Cancel and re-place with the corrected legs.
+11983:             try:
+11984:                 _mk = spread_mark(t) if t.get("legs") else opt_mark(t)
+11985:             except Exception:
+11986:                 _mk = None
+11987:             _tpx = float(t.get("tpo_px") or 0)
+11988:             _tat = float(t.get("tpo_at") or 0)
+11989:             if (_mk and _tpx and float(_mk) < _tpx
+11990:                     and time.time() - _tat > 600
+11991:                     and market_open_now()):
+11992:                 # D288: the stuck signature (the mark through the line while
+11993:                 # the order still works) only exists while the tape runs —
+11994:                 # overnight an unfilled GTC is a HEALTHY rest, not a stuck
+11995:                 # order (TL5101: cancel/re-place every 10 min all night).
+11996:                 if int(t.get("_tpo_replaces") or 0) >= 3:
+11997:                     t["_tpo_retired"] = True
+11998:                     log(f"D288 TPO {t.get('id')}: stuck x"
+11999:                         f"{t.get('_tpo_replaces')} — re-place cap, giving up "
+12000:                         f"(stops/his exits still govern)")
+12001:                     return
+12002:                 try:
+12003:                     _TRADIER().cancel(t.get("tpo_id") or "")
+12004:                 except Exception:
+12005:                     pass
+12006:                 log(f"D284 TPO {t.get('id')}: stuck at {_tpx:g} (the mark "
+12007:                     f"{float(_mk):g}) — re-placing")
+12008:                 t["_tpo"] = False
+12009:                 t["_tpo_replaces"] = int(t.get("_tpo_replaces") or 0) + 1
+12010:             else:
+12011:                 return
+12012:         else:
+12013:             return
+12014:     if t.get("targets"):
+12015:         return          # D267: the target ladder owns its exits (the runners)
+12016:     try:
+12017:         entry = float(t.get("entry") or 0)
+12018:     except (TypeError, ValueError):
+12019:         return
+12020:     if not entry:
+12021:         return
+12022:     legs = t.get("legs") or []
+12023:     px = round(entry * (0.8 if legs else 1.2), 2)
+12024:     try:
+12025:         try:
+12026:             ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
+12027:                                   limit_price=px, tif="gtc")
+12028:         except TypeError:
+12029:             # the older venue doubles (and the pre-D284 interface) take no
+12030:             # tif kwarg — the plain close still places (the day form)
+12031:             ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
+12032:                                   limit_price=px)
+12033:     except Exception as e:
+12034:         log(f"D266 TPO place failed {t.get('id')}: {e}")
+12035:         t["_tpo_retry_at"] = time.time() + 1800      # D288
+12036:         return
+12037:     if not getattr(ex, "ok", True):
+12038:         # D288: a refused placement is NOT a resting order — never mark the
+12039:         # _tpo guard on a no-op (TL5115 logged "resting" with tpo_id=None).
+12040:         _why = str(getattr(ex, "reason", "") or "")
+12041:         log(f"D288 TPO place refused {t.get('id')}: {_why[:120]}")
+12042:         if _close_refusal_dead(_why):
+12043:             t["_close_dead"] = True
+12044:         t["_tpo_retry_at"] = time.time() + 1800
+12045:         return
+12046:     t["_tpo"] = True
+12047:     t["tpo_px"] = px
+12048:     t["tpo_at"] = time.time()
+12049:     try:
+12050:         t["tpo_id"] = getattr(ex, "order_id", None)
+12051:     except Exception:
+12052:         t["tpo_id"] = None
+12053:     t["fill_note"] = (t.get("fill_note") or "") + f" | TPO {px:g} (D266)"
+12054:     ledger_row({**t, "event": "ORDER",
+12055:                 "reason": (f"take-profit resting at {px:g} "
+12056:                            f"(D266, his +20% rule)")})
+12057:     log(f"D266 TPO {t.get('id')}: {px:g} resting (the +20% book)")
+12058:     try:
+12059:         save_state(st)
+12060:     except Exception:
+12061:         pass

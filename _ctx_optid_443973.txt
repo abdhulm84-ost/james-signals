@@ -1,0 +1,5 @@
+changed = False
+    for tid, m in list(st.get("manual_settle", {}).items()):
+        rest = (m.get("opt_id") or "").split(" ")[-1]
+        if len(rest) < 92 and " " not in (m.get("opt_id") or ""):
+         

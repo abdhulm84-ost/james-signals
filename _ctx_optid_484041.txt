@@ -1,0 +1,5 @@
+e}")
+    for t in list(st.get("open", {}).values()):
+        if t["status"] == "pending" and t.get("opt_id"):
+            # resting BUY: check the fill; cancel if it goes stale
+            if t.get("executo

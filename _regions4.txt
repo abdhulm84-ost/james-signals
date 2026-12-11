@@ -1,0 +1,135 @@
+========================= _venue_exec/_close_status
+5240: 
+5241:     def quote_stock(self, *a, **k):
+5242:         return None
+5243: 
+5244: 
+5245: def _venue_exec(t):
+5246:     """D214 (2026-12-02): the per-trade venue — the close/status/cancel
+5247:     route to the venue that HOLDS the trade (the mixed-venue book after
+5248:     the Alpaca failover: COIN = alpaca, the new trades = tradier).
+5249:     D215 (2026-12-03): the tag can be LOST by a record rewrite (COIN's
+5250:     stop fired and the close bounced on Tradier while the position held
+5251:     on Alpaca) — the order-id SHAPE is the durable detector: an Alpaca
+5252:     id is a UUID, a Tradier id is numeric."""
+5253:     t = t or {}
+5254:     if not t.get("venue"):
+5255:         _ids = " ".join(str(t.get(k) or "") for k in
+5256:                         ("order_id", "close_order_id"))
+5257:         if re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-", _ids, re.I):
+5258:             t["venue"] = "alpaca"        # the shape says it — repair the tag
+5259:     if str(t.get("venue") or "").lower() == "alpaca":
+5260:         try:
+5261:             import alpaca_exec
+5262:             return alpaca_exec.AlpacaOptionsExecutor()
+5263:         except Exception:
+5264:             pass
+5265:     return _TRADIER()
+5266: 
+5267: 
+5268: def _close_status(t):
+5269:     """D214: the venue-aware close-status (the fill-check must see the
+5270:     right venue's order record — the Alpaca UUIDs never appear in
+5271:     Tradier's history)."""
+5272:     oid = (t or {}).get("close_order_id")
+5273:     if not oid:
+5274:         return None, None
+5275:     if str((t or {}).get("venue") or "").lower() == "alpaca":
+5276:         try:
+5277:             import alpaca_exec
+5278:             ex = alpaca_exec.AlpacaOptionsExecutor()
+5279:             r = ex._call("GET", f"/orders/{oid}")
+5280:             d = (r.get("data") or {})
+5281:             _s = str(d.get("status") or "")
+5282:             _f = d.get("filled_avg_price")
+5283:             return _s, (float(_f) if _f not in (None, "") else None)
+5284:         except Exception:
+5285:             return None, None
+5286:     return _tradier_close_status(oid)
+5287: 
+5288: 
+5289: # D265 (2026-12-09): the venue conformance contract — the pipe calls all
+5290: # of these on its executor; a venue missing ANY of them must fail LOUDLY
+5291: # at construction, never surface as a silent (None, None) week of
+5292: # invisible fills (the D262 lesson: the Alpaca failover was wired
+5293: # WRITE-only and the missing order_fill hid behind the swallow).
+5294: _VENUE_IFACE = ("place", "place_stock", "close", "cancel",
+5295:                 "order_fill", "order_quantity", "quote_stock")
+5296: 
+5297: 
+5298: def _venue_conformance(ex):
+5299:     missing = [m for m in _VENUE_IFACE if not callable(getattr(ex, m, None))]
+5300:     if missing:
+========================= entry reader site
+7585:                         else (_sst[0] < float(_Sq))
+7586:             except (TypeError, ValueError):
+7587:                 pass
+7588:             t["tier"] = tier_of(defined=True, legs_n=len(legs), short=dirn == "short",
+7589:                                 lotto=is_lotto, quality=_g_q, dte=_g_dte, itm=_itm_hit)
+7590:             # FILL VERIFICATION: acceptance is not a fill — never book a
+7591:             # position on the order acknowledgement alone (resting entries
+7592:             # used to show as open and could ride an expired session).
+7593:             time.sleep(3)
+7594:             st_o, fill = _tradier_close_status(ex.order_id)
+7595:             st_u = (st_o or "").upper()
+7596:             if "FILL" in st_u:
+7597:                 rebase_levels(t, fill)
+7598:                 # FILL GATE: a credit spread fill far off the CARD credit means
+7599:                 # the card is misattributed or the credit was mis-read (3811
+7600:                 # card 5.30 filled 8.20; 4057 card 4.55 filled 6.60). Carrying it
+7601:                 # poisons stop/target/PnL. Alert only; the rebase already shifts
+7602:                 # the levels, but a review is needed.
+7603:                 _g_fs = [float(l["strike"]) for l in legs_raw if l.get("strike")]
+7604:                 _g_cw = (max(_g_fs) - min(_g_fs)) if len(_g_fs) >= 2 else 0
+7605:                 if t.get("card_entry_far") and _g_cw > 0:
+7606:                     push(f"⚠️ FILL FAR FROM CARD (msg %s): %s filled %.2f vs "
+7607:                          f"card %.2f on %.0f-wide. Stop/target/quality are "
+7608:                          f"rebased but may be mis-anchored."
+7609:                          % (msg_id, under, fill, rec.credit, _g_cw), st)
+7610:                 t["fill_note"] = ex.reason + (f" | filled @ {fill}" if fill else " | filled")
+========================= _sync_fill_qty
+2170:     orders 41785228/41785313 were already resting at 10: the fill then
+2171:     booked 1, the exit closed 1, and 9 lots rode unmanaged. Read the order's
+2172:     filled quantity and correct the book at the source. Advisory only —
+2173:     a failed fetch must never block a fill booking."""
+2174:     try:
+2175:         oid = t.get("order_id")
+2176:         if not oid:
+2177:             return
+2178:         q = _TRADIER().order_quantity(oid)
+2179:         if not q:
+2180:             return
+2181:         legs = t.get("legs") or []
+2182:         filled = int(round(q / len(legs))) if len(legs) > 1 else int(q)
+2183:         if filled and filled != (t.get("qty") or 1):
+2184:             old = t.get("qty") or 1
+2185:             t["qty"] = filled
+2186:             t["fill_note"] = (t.get("fill_note") or "") + \
+2187:                 f" | qty synced to broker fill {filled} (was {old}, D131)"
+2188:             log(f"D131 qty sync {t.get('id')}: book {old} -> broker fill {filled} "
+2189:                 f"(order {oid}, raw qty {q})")
+2190:             ledger_row({**t, "event": "ALERT",
+========================= order_fill site 2842
+2835:     push(f"{arrow} {'TRIMMED' if t['status'] != 'closed' else 'CLOSED'} "
+2836:          f"{t['instrument']} [OPT] — {reason}\n"
+2837:          f"entry {entry_s} → fill {exit_px:.2f} | PnL {pnl_s} "
+2838:          f"(paper, {qty_close} contract(s))", st)
+2839:     save_state(st)
+2840: 
+2841: 
+2842: def _tradier_close_status(oid):
+2843:     try:
+2844:         return _TRADIER().order_fill(oid)
+2845:     except Exception:
+2846:         return None, None
+2847: 
+2848: 
+2849: def book_tradier_close(t, fill_px, st):
+2850:     """Book a Tradier close at the REAL fill (abs net). Short strips pay a debit
+========================= _tradier_close_status body
+1: def _tradier_close_status(oid):
+2:     try:
+3:         return _TRADIER().order_fill(oid)
+4:     except Exception:
+5:         return None, None
+6: 

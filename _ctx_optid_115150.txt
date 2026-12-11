@@ -1,0 +1,4 @@
+"venue": getattr(_TRADIER(), "venue", "tradier"), "k": 1.0,
+         "order_id": None, "qty": qty, "opt_id": opt_id,
+         "opt_underlying": underlying, "opt_expiry": expiry, "expiry": expiry,
+         "

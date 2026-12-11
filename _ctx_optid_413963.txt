@@ -1,0 +1,7 @@
+ntry") or 0)
+    except (TypeError, ValueError):
+        entry = 0.0
+    if not entry or not t.get("opt_id"):
+        return ("REST", "no entry/opt to judge", None)
+    try:
+        mk = opt_quote(t.get("op

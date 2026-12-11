@@ -1,0 +1,4 @@
+             # (no legs) is the CHPT shape; multileg keeps the D104 gate.
+                if t.get("opt_id") and not (t.get("legs") or []):
+                    try:
+                        _jv, _jn, _jpx = 

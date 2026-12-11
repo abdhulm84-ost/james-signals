@@ -1,0 +1,8 @@
+           return s
+        except ValueError:
+            pass
+    return next_friday(today)
+
+
+def opt_identifier(underlying, expiry, right, strike):
+    exp = str(expiry).replace("-", "")[2:]     # YYMMDD

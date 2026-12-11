@@ -1,0 +1,25 @@
+day():
+                _rec.duration = "gtc"
+                _rec.close_date = str(expiry)
+        except TypeError:
+            pass
+        ex = _TRADIER().place(_rec)
+        if ex.ok:
+            t["order_id"], t["status"] = ex.order_id, "open_tradier"
+            _place_tpo(t, st)
+            t["fill_note"] = ex.reason
+            log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
+            # FILL VERIFICATION: acceptance is not a fill (AEHR was rejected and
+            # the book still showed it open for hours)
+            time.sleep(3)
+            st_o, fill = _tradier_close_status(ex.order_id)
+            su = (st_o or "").upper()
+            if _st_is_filled(su):
+                _sig_e = t.get("entry")      # D139: signal, before rebase overwrites
+                rebase_levels(t, fill)
+                t["fill_note"] = ex.reason + (f" | filled @ {fill}" if fill else "")
+                _warn_entry_fill(t, fill, _sig_e, st)
+            elif any(x in su for x in ("REJECT", "CANCEL", "EXPIRED", "FAILED")):
+                t["status"], t["pnl"] = "closed", 0.0
+                t["fill_note"] = f"entry order {su} — no position"
+                log(f"opt entry terminal at p

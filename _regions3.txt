@@ -1,0 +1,129 @@
+========================= TTL cancel-fail site
+10225:                 t["fill_note"] = f"entry order {st_u} — no position taken"
+10226:                 st.setdefault("closed", {})[t["id"]] = t
+10227:                 st.get("open", {}).pop(t["id"], None)
+10228:                 ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+10229:                 _lc_finish(t, "EXIT", t["fill_note"])   # D128
+10230:                 push(f"⚠️ MULTI-LEG entry {st_u} {t['id']} — no position, retired", st)
+10231:                 log(f"pending_entry terminal {st_u} {t['id']}")
+10232:                 save_state(st)
+10233:             elif not market_open_now():
+10234:                 if t.get("fill_note", "").find("queued") < 0:
+10235:                     t["fill_note"] = "entry queued — market shut, fills on the open"
+10236:                     log(f"multileg entry queued (market shut) {t['id']}")
+10237:                 continue
+10238:             elif open_hours_between(t.get("opened", now())) > CFG["max_open_retry_hours"]:
+10239:                 try:
+10240:                     ok_c, why_c = _TRADIER().cancel(t.get("order_id"))
+10241:                 except Exception as e:
+10242:                     ok_c, why_c = False, str(e)
+10243:                 t["status"], t["pnl"] = "closed", 0.0
+10244:                 t["fill_note"] = (f"entry unfilled >{CFG['max_open_retry_hours']} MARKET h — "
+10245:                                   f"cancel {'ok' if ok_c else 'FAILED: ' + why_c}, "
+10246:                                   f"no position")
+10247:                 st.setdefault("closed", {})[t["id"]] = t
+10248:                 st.get("open", {}).pop(t["id"], None)
+10249:                 ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+10250:                 _lc_finish(t, "EXIT", t["fill_note"])   # D128
+10251:                 push(f"⌛ MULTI-LEG entry expired unfilled ({t['id']}) — "
+10252:                      f"cancelled, no position\n{t['fill_note']}", st)
+10253:                 log(f"pending_entry stale {t['id']} cancelled ({ok_c})")
+10254:                 save_state(st)
+10255:             continue
+10256:         if t["status"] == "open_tradier" and t.get("close_reason"):
+10257:             # close intent left by an expired/cancelled order: re-arm every 10 min
+10258:             if time.time() - t.get("close_retry_at", 0) >= 600:
+10259:                 t["close_retry_at"] = time.time()
+10260:                 close_trade(t, 0.0, t["close_reason"], st)
+========================= 6h cancel-fail site
+9900:                         # the weekend log, degrading the audit greps).
+9901:                         t["_queue_logged"] = True
+9902:                         t["fill_note"] = ("entry queued — market shut, will fill "
+9903:                                           "on the open" if t.get("order_id")
+9904:                                           else "entry queued — market shut")
+9905:                         log(f"opt entry queued (market shut) {t['id']}")
+9906:                     continue
+9907:                 age_h = open_hours_between(t.get("opened", now()))
+9908:                 if age_h > CFG["max_open_retry_hours"]:
+9909:                     if t.get("executor") == "tradier":
+9910:                         try:
+9911:                             _TRADIER().cancel(t.get("order_id"))
+9912:                         except Exception as e:
+9913:                             log(f"opt stale cancel failed {t['order_id']}: {e}")
+9914:                     else:
+9915:                         cfg_t, trade, _ = tiger()
+9916:                         if trade and t.get("order_id"):
+9917:                             try:
+9918:                                 trade.cancel_order(id=t["order_id"])
+9919:                             except Exception as e:
+9920:                                 log(f"opt stale cancel failed {t['order_id']}: {e}")
+9921:                     t["status"], t["pnl"] = "closed", 0.0
+9922:                     t["fill_note"] = (f"entry unfilled after {age_h:.1f}h — "
+9923:                                       f"cancelled, no position")
+9924:                     st.setdefault("closed", {})[t["id"]] = t
+9925:                     st.get("open", {}).pop(t["id"], None)
+9926:                     ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+9927:                     _lc_finish(t, "EXIT", t["fill_note"])   # D128
+9928:                     log(f"opt entry expired {age_h:.1f}h: {t['opt_id']}")
+9929:                     push(f"⌛ EXPIRED {t['instrument']} [OPT] — never filled\n"
+9930:                          f"{t['fill_note']}", st)
+9931:                     save_state(st)
+9932:             continue
+9933:         if t["status"] == "close_pending" and t.get("cancel_close"):
+9934:             # a close we know is WRONG: retry the cancel until it sticks — but
+9935:             # BACK OFF. TL3731 hammered this every ~65s for days, and every
+9936:             # listener hole we found (3734/3735, 3854-3857, 3806, 3908-3910)
+9937:             # sits inside one of those retry storms.
+9938:             _tries = t.get("cancel_tries", 0)
+9939:             _wait = min(60 * (2 ** (_tries // 5)), 900)
+9940:             if time.time() - t.get("cancel_at", 0) < _wait:
+9941:                 continue
+9942:             t["cancel_at"] = time.time()
+9943:             try:
+9944:                 ok_c, why_c = _TRADIER().cancel(t.get("close_order_id"))
+9945:             except Exception as e:
+========================= ledger_row body
+def ledger_row(row):
+    # D41: the ts column went out blank on 3,078 of 3,087 rows — callers omit
+    # it and row.get fell through to "", so every ts-window query silently
+    # returned nothing. Stamp it when missing; caller-supplied ts still wins.
+    row = dict(row)
+    row.setdefault("ts", now())
+    _LEDGER_MSGS.add(str(row.get("msg_id")))
+    _led = LEDGER
+    if _is_test_run() and _led.name == "signals.csv":
+        _led = _led.parent / "signals.test.csv"   # D132: suite writes stay out
+    new = not _led.exists()
+    with _led.open("a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(SIG_COLS)
+        w.writerow([row.get(c, "") for c in SIG_COLS])
+
+
+========================= _legs_are_debit
+def _legs_are_debit(legs):
+    """True when a 2-leg same-right vertical is a DEBIT (we PAID its premium):
+    calls — bought the lower strike; puts — bought the higher strike. Used to
+    sign premium-as-cost (D136: shadows stored a debit as a positive 'credit'
+    and SIM4527 read -1,350 as +1,350). Mixed rights, 1 leg, or 2 same-action
+    legs fall back to credit (previous behaviour)."""
+    if not legs or len(legs) != 2:
+        return False
+    try:
+        (k1, r1, a1), (k2, r2, a2) = [tup
+========================= _occ_key
+def _occ_key(t, leg):
+    """OCC string for a stored leg (or the single-leg opt_id)."""
+    if leg is None:
+        return str(t.get("opt_id") or "").upper().replace(" ", "")
+    try:
+        strike, right, _ = leg
+        return opt_identifier(str(t.get("symbol") or t.get("instrument") or
+                                  t.get("opt_underlying") or "").split()[0],
+                              str(t.get("expiry") or ""), right,
+                              float(strike)).upper().replace(" ", "")
+    except Exception:
+        return ""
+
+

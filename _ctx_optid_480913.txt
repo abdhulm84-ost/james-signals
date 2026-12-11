@@ -1,0 +1,8 @@
+}: {t['fill_note']}")
+
+
+def _occ_key(t, leg):
+    """OCC string for a stored leg (or the single-leg opt_id)."""
+    if leg is None:
+        return str(t.get("opt_id") or "").upper().replace(" ", "")
+    try

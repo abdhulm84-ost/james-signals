@@ -1,0 +1,7 @@
+")[-1]
+        if len(rest) < 92 and " " not in (m.get("opt_id") or ""):
+            rest = (m.get("opt_id") or "")
+        try:
+            side = rest[6]
+            strike = int(rest[7:]) / 1000
+        

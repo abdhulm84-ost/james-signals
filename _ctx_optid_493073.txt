@@ -1,0 +1,4 @@
+h(t, "EXIT", t["fill_note"])   # D128
+                    log(f"opt entry expired {age_h:.1f}h: {t['opt_id']}")
+                    push(f"⌛ EXPIRED {t['instrument']} [OPT] — never filled\n"
+               

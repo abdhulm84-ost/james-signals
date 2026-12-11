@@ -1,0 +1,6 @@
+W 2611...' -> (root, rest) by longest known
+    root prefix; (None, None) when unknown."""
+    u = (opt_id or "").replace(" ", "").upper()
+    for r in _ROOT_ORDER:
+        if u.startswith(r):
+            r

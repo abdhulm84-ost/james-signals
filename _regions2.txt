@@ -1,0 +1,347 @@
+========================= book_tradier_close + check + D155
+2860:         if _mk0 and fill_px:
+2861:             _mk0, _fp = float(_mk0), float(fill_px)
+2862:             if _mk0 > 0 and _fp > 0 and abs(_fp - _mk0) / _mk0 > 0.30:
+2863:                 fill_px = _mk0
+2864:     except (TypeError, ValueError):
+2865:         pass
+2866:     stock = t.get("executor") == "tradier_stock"
+2867:     mult = 1 if t.get("direction") == "long" else -1
+2868:     per = 1 if stock else 100
+2869:     open_status = "open_tradier_stock" if stock else "open_tradier"
+2870:     qc = t.pop("close_qty", None)
+2871:     part = qc is not None and qc < (t.get("qty") or 1)
+2872:     size = qc if qc is not None else (t.get("qty") or 1)
+2873:     if t.get("entry") is None:
+2874:         t["pnl"] = None          # credit never parsed: PnL not computable
+2875:     else:
+2876:         t["pnl"] = round(mult * (fill_px - t["entry"]) * per * size, 2)
+2877:     # D217: the parallel tape-truth estimate (the venue fills are simulated)
+2878:     try:
+2879:         t["tape_pnl"] = tape_truth_pnl(t, fill_px)
+2880:     except Exception:
+2881:         t["tape_pnl"] = None
+2882:     try:
+2883:         _tp = t.get("tape_pnl")
+2884:         t["prod_pnl"] = (round(float(_tp) - commission_of(t), 2)
+2885:                          if _tp is not None else None)
+2886:     except Exception:
+2887:         t["prod_pnl"] = None
+2888:     t["exit_price"], t["exit_ts"] = fill_px, now()
+2889:     t.pop("close_order_id", None)
+2890:     if part:
+2891:         t["qty"] = (t.get("qty") or 1) - size
+2892:         t["status"] = open_status
+2893:         t["fill_note"] = (f"trimmed {size} of {size + t['qty']} @ {fill_px:.2f} — "
+2894:                           f"{t.pop('close_reason', None) or 'close'}; {t['qty']} remain")
+2895:         ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+2896:         # D128: async Tradier closes never wrote lifecycle rows
+2897:         _lc_finish(t, "TRIM", t["fill_note"])
+2898:         # D129: fill vs the mark the exit decision was made on
+2899:         _check_exit_diverge(t, _raw_fill, "tradier trim", st)
+2900:         push(f"✂️ TRIMMED {t['instrument']} by {size} @ {fill_px:.2f} — "
+2901:              f"{t['qty']} remain (PnL {t['pnl']})", st)
+2902:         save_state(st)
+2903:         return
+2904:     t["status"] = "closed"
+2905:     t["fill_note"] = f"{t.pop('close_reason', None) or 'close'} @ fill {fill_px:.2f}"
+2906:     st.setdefault("closed", {})[t["id"]] = t
+2907:     st.get("open", {}).pop(t["id"], None)
+2908:     ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+2909:     # D128: the async Tradier close booked no EXIT row (TL4415/TL4455/MRNA/FUTU
+2910:     # closes all landed here) — closes could never appear in a lifecycle story
+2911:     _lc_finish(t, "EXIT", f"{t['fill_note']} | PnL {t.get('pnl')}")
+2912:     # D129: fill vs the mark the exit decision was made on
+2913:     _check_exit_diverge(t, _raw_fill, "tradier close", st)
+2914:     arrow = "🎯" if t["pnl"] and t["pnl"] > 0 else "🚪"
+2915:     entry_s = f"{t['entry']:.2f}" if t.get("entry") is not None else "?"
+2916:     pnl_s = f"${t['pnl']:+.2f}" if t.get("pnl") is not None else "n/a (entry unparsed)"
+2917:     tape_s = (f" | tape ${t['tape_pnl']:+.2f}" if t.get("tape_pnl") is not None else "")
+2918:     if t.get("prod_pnl") is not None:
+2919:         tape_s += f" | prod ${t['prod_pnl']:+.2f}"
+2920:     push(f"{arrow} CLOSED {t['instrument']} {t['direction']} @ fill {fill_px:.2f}\n"
+2921:          f"{t['fill_note']} | entry {entry_s} | PnL {pnl_s}{tape_s} (Tradier fill, paper)", st)
+2922:     save_state(st)
+2923: 
+2924: 
+2925: def check_tradier_close(t, st):
+2926:     """Reconcile a resting Tradier close: book on fill, revert on cancel/reject."""
+2927:     try:
+2928:         st_close, fill = _close_status(t)
+2929:     except Exception as e:
+2930:         log(f"close status check failed {t.get('id')}: {type(e).__name__}")
+2931:         return
+2932:     if st_close is None:
+2933:         return
+2934:     s = st_close.upper()
+2935:     if "FILLED" in s and fill is not None:
+2936:         book_tradier_close(t, fill, st)
+2937:     elif any(x in s for x in ("CANCEL", "REJECT", "EXPIRED", "FAILED")):
+2938:         t.pop("close_order_id", None)
+2939:         t["status"] = ("open_tradier_stock" if t.get("executor") == "tradier_stock"
+2940:                        else "open_tradier")
+2941:         t["fill_note"] = f"close order {st_close} — still open, will retry"
+2942:         # D201: a rejected close sets the backoff — the ladder must not
+2943:         # re-send into a refusing venue every cycle (the rejected-order
+2944:         # spam class).
+2945:         t["_close_retry_at"] = time.time() + 1800
+2946:         ledger_row({**t, "event": "ALERT", "reason": t["fill_note"]})
+2947:         log(f"tradier close {st_close} {t['id']} — back to open")
+2948:         push(f"⚠️ CLOSE {st_close} {t['instrument']} {t['id']} — position stays "
+2949:              f"open; retrying on next exit trigger", st)
+2950:         save_state(st)
+2951:     else:
+2952:         # D155 (2026-11-24, incident TL4567): a NON-terminal order can go
+2953:         # quiet forever — the D137 market-escape was placed at 17:19 ET
+2954:         # (after the options close) and the sandbox holds such orders "open"
+2955:         # without ever routing or expiring them, stranding the position in
+2956:         # close_pending while the mark recovered 15.50 -> 7.15. Same
+2957:         # treatment as an expired order: cancel the zombie and revert to
+2958:         # open so the stop/targets re-arm on the LIVE market.
+2959:         try:
+2960:             _age = time.time() - float(t.get("lim_at") or 0)
+2961:         except (TypeError, ValueError):
+2962:             _age = 0
+2963:         if _age > 1800:
+2964:             try:
+2965:                 _TRADIER().cancel(t.get("close_order_id"))
+2966:             except Exception:
+2967:                 pass                    # cancel best-effort; revert regardless
+2968:             t.pop("close_order_id", None)
+2969:             t.pop("lim_at", None)
+2970:             t.pop("lim_refresh", None)
+2971:             t.pop("_lim_escape", None)
+2972:             t["status"] = ("open_tradier_stock"
+2973:                            if t.get("executor") == "tradier_stock"
+2974:                            else "open_tradier")
+2975:             t["fill_note"] = ("close order went quiet >30m — zombie cancelled, "
+========================= close_option top
+2985: def close_option(t, exit_premium, qty_close, reason, st):
+2986:     """SELL TO CLOSE (LMT at mark -3%) all or part of an option position.
+2987:     If the ENTRY order never filled, cancel it instead of sending a naked SELL
+2988:     (a SELL without a fill would open a short we never intended)."""
+2989:     cfg, trade, _ = tiger()
+2990:     qty_close = max(1, min(qty_close, t["qty"] or 1))
+2991:     if trade is None:
+2992:         return
+2993:     if t.get("status") != "open_opt":
+2994:         # entry never filled — cancel the resting BUY, book zero, never sell
+2995:         if t.get("order_id"):
+2996:             try:
+2997:                 trade.cancel_order(id=t["order_id"])
+2998:                 log(f"opt entry unfilled, cancelled BUY {t['order_id']} ({t['opt_id']})")
+2999:             except Exception as e:
+3000:                 log(f"opt cancel failed {t['order_id']}: {e}")
+3001:         t["pnl"], t["status"] = 0.0, "closed"
+3002:         t["exit_price"], t["exit_ts"] = t.get("entry"), now()
+3003:         t["fill_note"] = f"{reason} (entry never filled, order cancelled, PnL 0)"
+3004:         st.setdefault("closed", {})[t["id"]] = t
+3005:         st.get("open", {}).pop(t["id"], None)
+3006:         ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+3007:         _lc_finish(t, "EXIT", t["fill_note"])   # D128
+3008:         log(f"opt {t['id']} closed with no fill (PnL 0)")
+3009:         save_state(st)
+3010:         return
+3011:     try:
+3012:         from tigeropen.common.util.contract_utils import option_contract_by_symbol
+3013:         from tigeropen.common.util.order_utils import limit_order
+3014:         o = card_strike_right_from_id(t["opt_id"])
+3015:         contract = option_contract_by_symbol(t["opt_underlying"],
+========================= _positions_now
+9520:         except Exception as e:
+9521:             log(f"bracket {aid} fire failed: {type(e).__name__}: {e}")
+9522:             armed.pop(aid, None)               # no trade to flip from
+9523:         save_state(st)
+9524: 
+9525: 
+9526: def _positions_now():
+9527:     """{occ: qty} from the broker; {} on any failure."""
+9528:     try:
+9529:         import urllib.request as _u
+9530:         from james_exec import TradierConfig
+9531:         cfg = TradierConfig.load("sandbox")
+9532:         req = _u.Request(f"{cfg.base_url}/accounts/{cfg.account_id}/positions",
+9533:                          headers={"Authorization": f"Bearer {cfg.access_token}",
+9534:                                   "Accept": "application/json"})
+9535:         j = json.loads(_u.urlopen(req, timeout=15).read())
+9536:         out = {}
+9537:         for p in ((j.get("positions") or {}).get("position") or []):
+9538:             out[str(p.get("symbol") or "").upper().replace(" ", "")] = int(
+9539:                 float(p.get("quantity") or 0))
+9540:         return out
+9541:     except Exception:
+9542:         return None
+9543: 
+9544: 
+9545: _CLOSE_SRC = {}            # (sym, day) -> "official" | "LSE tape" (D142 provenance)
+========================= settle_expired core
+9630:     _pos_unknown = pos is None
+9631:     if pos is None:
+9632:         pos = {}
+9633:     for t in list(st.get("open", {}).values()):
+9634:         exp = str(t.get("expiry") or "")
+9635:         if not exp:
+9636:             continue
+9637:         _today = us_today().isoformat()
+9638:         _same_day = (exp == _today)
+9639:         if exp > _today:
+9640:             continue
+9641:         # D288: a same-day expiry may settle once the session is over (or the
+9642:         # venue proved the close is dead). The pre-bell guard keeps the day's
+9643:         # own closes first; after the bell the only truth left is the official
+9644:         # close — a PM-settled 0DTE can neither close (venue refusal) nor wait
+9645:         # for the date to roll (the TL5115 storm).
+9646:         if _same_day and not (_session_closed_now() or t.get("_close_dead")):
+9647:             continue
+9648:         if t.get("status") not in ("open_tradier", "close_pending"):
+9649:             continue
+9650:         legs = t.get("legs") or []
+9651:         _dead = bool(t.get("_close_dead")) or (_same_day and _session_closed_now())
+9652:         if not _dead and (_pos_unknown or
+9653:                           any(_occ_key(t, l) in pos for l in legs)):
+9654:             continue                       # still at the broker: keep closing
+9655:         if t.get("close_order_id"):
+9656:             try:
+9657:                 _TRADIER().cancel(t["close_order_id"])
+9658:             except Exception:
+9659:                 pass
+9660:         _ost, _ = (None, None)
+9661:         if t.get("order_id"):
+9662:             try:
+9663:                 _ost, _ = _tradier_close_status(t["order_id"])
+9664:             except Exception:
+9665:                 _ost = None
+9666:         if _ost and any(x in str(_ost).upper() for x in
+9667:                         ("EXPIRE", "REJECT", "CANCEL")) and not legs:
+9668:             t.update(pnl=0.0, status="closed", exit_price=t.get("entry"),
+9669:                      fill_note=f"entry order {_ost}, never held — voided")
+9670:         elif _ost and any(x in str(_ost).upper() for x in
+9671:                           ("EXPIRE", "REJECT", "CANCEL")) and legs:
+9672:             # entry never filled even though a structure was written: the
+9673:             # resting close is a phantom, not an intrinsic settlement
+9674:             t.update(pnl=0.0, status="closed", exit_price=t.get("entry"),
+9675:                      fill_note=f"entry order {_ost}, never held — phantom voided")
+9676:         elif "expired" in str(t.get("fill_note") or "").lower() and not legs:
+9677:             t.update(pnl=0.0, status="closed", exit_price=t.get("entry"),
+9678:                      fill_note="expired unfilled — phantom voided")
+9679:         else:
+9680:             S = _expiry_close(_canon_underlying(t.get("instrument")) or
+9681:                               str(t.get("instrument") or "").split()[0], exp)
+9682:             if S is None:
+9683:                 continue                   # no print yet; try next cycle
+9684:             if legs:
+9685:                 pnl = _spread_expiry_pnl(legs, t.get("entry"), t.get("qty") or 0, S)
+9686:             else:
+9687:                 occ = _occ_key(t, None)
+9688:                 tmult = 1 if t.get("direction") == "long" else -1
+9689:                 q = None
+9690:                 try:
+9691:                     strike = float(occ[-8:]) / 1000
+9692:                     right = "call" if occ[-9] == "C" else "put"
+9693:                     q = max(S - strike, 0) if right == "call" else max(strike - S, 0)
+9694:                 except Exception:
+9695:                     q = None
+9696:                 pnl = round(tmult * ((q or 0) - (t.get("entry") or 0)) * 100 *
+9697:                             (t.get("qty") or 0), 2)
+9698:             t.update(pnl=pnl, exit_price=S, status="closed",
+9699:                      fill_note=f"expired {exp} — settled intrinsic vs "
+9700:                                f"{_canon_underlying(t.get('instrument')) or '?'} {S:g}")
+9701:         t["exit_ts"] = now()
+9702:         st.setdefault("closed", {})[t["id"]] = t
+9703:         st.get("open", {}).pop(t["id"], None)
+9704:         ledger_row({**t, "event": "EXIT", "reason": t["fill_note"]})
+9705:         _lc_finish(t, "EXIT", f"settled at expiry: {t['fill_note']}")   # D128
+9706:         push(f"⌛ SETTLED AT EXPIRY {t['id']} {t['instrument']} — "
+========================= _reconcile_resting_fills
+12065:     """D264 (2026-12-09, the TL4991 chain: his "book gains" command found
+12066:     "nothing open" TWICE while the position was REAL — its fill was
+12067:     invisible behind the missing order_fill interface; the spread then
+12068:     rode to the max loss at the settle): every exit command first makes
+12069:     the book see what the venue already holds. Walk the resting rows and
+12070:     book any confirmed fills. Never raises."""
+12071:     try:
+12072:         _rows = list((st.get("open") or {}).values())
+12073:     except Exception:
+12074:         return
+12075:     for t in _rows:
+12076:         if not isinstance(t, dict):
+12077:             continue
+12078:         if str(t.get("status")) not in ("pending", "pending_entry"):
+12079:             continue
+12080:         oid = t.get("order_id")
+12081:         if not oid:
+12082:             continue
+12083:         for _o in str(oid).split(","):
+12084:             _o = _o.strip()
+12085:             if not _o:
+12086:                 continue
+12087:             try:
+12088:                 st_o, fill = _tradier_close_status(_o)
+12089:             except Exception:
+12090:                 st_o, fill = None, None
+12091:             if "FILL" in str(st_o or "").upper() and fill:
+12092:                 _sig = t.get("entry")
+12093:                 try:
+12094:                     rebase_levels(t, fill)
+12095:                 except Exception:
+12096:                     pass
+12097:                 t["status"] = "open_tradier"
+12098:                 t["fill_note"] = (f"fill reconciled at the exit door "
+12099:                                   f"(D264) @ {fill}")
+12100:                 try:
+12101:                     _warn_entry_fill(t, fill, _sig, st)
+12102:                 except Exception:
+12103:                     pass
+12104:                 ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
+12105:                 log(f"D264 reconcile {t.get('id')}: filled @ {fill} "
+12106:                     f"(the exit door made it visible)")
+12107:                 _place_tpo(t, st)
+12108:                 break
+12109:     try:
+12110:         save_state(st)
+12111:     except Exception:
+12112:         pass
+12113: 
+12114: 
+12115: def handle_exit_update(act, norm, msg_id, st, text=""):
+========================= save_state
+165:     target = HERE / ("james_pipe.test.log" if _is_test_run() else "james_pipe.log")
+166:     try:
+167:         with target.open("a", encoding="utf-8") as f:
+168:             f.write(line + "\n")
+169:     except OSError:
+170:         pass
+171: def load(p, default):
+172:     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
+173: 
+174: 
+175: def save_state(st):
+176:     STATE.write_text(json.dumps(st, indent=1), encoding="utf-8")
+177: 
+178: # ------------------------------------------------------------ durable queue
+179: # DESIGN #1 (2026-11-18). The in-memory asyncio.Queue lost everything on a
+180: # restart: items sitting in it were already marked `seen_msg`, so a crash
+181: # mid-queue meant SILENT LOSS of signals that had arrived. This queue writes
+182: # each item to disk BEFORE processing and removes it only AFTER completion, so
+183: # a restart resumes exactly where it stopped.
+184: #
+185: # PRIORITY (user model 2026-11-18): a time-bound message must not wait behind
+========================= ledger_row
+3118:     except Exception as e:
+3119:         log(f"quote failed {sym}: {type(e).__name__}: {e}")
+3120:     return None
+3121: 
+3122: 
+3123: # ---------------------------------------------------------------- ledger / push
+3124: 
+3125: SIG_COLS = ["ts", "event", "trade_id", "msg_id", "instrument", "symbol", "direction",
+3126:             "entry", "stop", "targets", "qty", "order_id", "confidence", "horizon",
+3127:             "status", "reason", "raw"]
+3128: PARK_COLS = ["ts", "event", "msg_id", "structure", "underlying", "body", "wing_low",
+3129:              "wing_high", "width", "legs", "qty", "credit", "prob", "profit",
+3130:              "maxloss", "reason", "missing", "raw"]
+3131: 
+3132: 
+3133: def text_strikes(text):
+3134:     """Strike numbers named in the TEXT. Reliable form: number followed by C/P
+3135:     ('106P', '7735C'), plus bare 4-5 digit index strikes. Used to reject legs the

@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "C:\Trading\james-signals\replay_regression.py", line 28, in <module>
+    import james_pipe as jp          # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Trading\james-signals\james_pipe.py", line 2714
+    opt_id = f"{under} {expiry}"  # D329: multileg identifier
+IndentationError: unexpected indent

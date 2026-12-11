@@ -28,7 +28,7 @@ def check(name, cond, why=""):
 
 POS = {"id": "T1", "instrument": "SPXW", "expiry": "2026-12-04",
        "status": "open_tradier", "adds": []}
-TXT = "Sell SPX 7310C n Buy 7325C n collect $620 to $630 for Friday"
+TXT = "Sell SPX 7310C n Buy 7325C n collect $620 to $630 for 12/4"
 
 # ---- 1. the plain re-call is the add (the core rule) ---------------------
 check("D219: a fresh re-call of the open structure is the ADD",

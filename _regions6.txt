@@ -1,0 +1,136 @@
+========================= exit-precedence branch
+11425:     _moi_t = (norm.get("message_on_image") or "").strip()
+11426:     if len((text or "").strip()) < 50 and len(_moi_t) >= 8:
+11427:         ledger_row({**norm, "event": "PAINTED", "msg_id": msg_id,
+11428:                     "reason": "message carried by the image", "raw": _moi_t[:120]})
+11429:         log(f"msg {msg_id}: painted message adopted: {_moi_t[:80]}")
+11430:         text = _moi_t
+11431:         norm["_raw_text"] = text[:400]
+11432:     # DESIGN #3: retraction language retires queued-but-unrun messages.
+11433:     for _victim in _supersede_targets(text, msg_id, _QUEUE):
+11434:         if _QUEUE.drop(_victim):
+11435:             ledger_row({"event": "SUPERSEDED", "msg_id": str(_victim),
+11436:                         "reason": f"retracted by msg {msg_id} before it ran",
+11437:                         "raw": (text or "")[:100]})
+11438:             log(f"msg {msg_id}: superseded queued msg {_victim}")
+11439:     # 'we can ignore' (3603 Kalshi — not our venue): record, act on nothing
+11440:     if re.search(r"\bwe can ignore\b|\bignore\s+(?:it|this|that)\b", text or "", re.I):
+11441:         ledger_row({**norm, "event": "IGNORED", "msg_id": msg_id,
+11442:                     "reason": "message says ignore", "raw": (text or "")[:100]})
+11443:         log(f"msg {msg_id}: ignored by instruction")
+11444:         save_state(st)
+11445:         return
+11446:     # BOOKKEEPING: every message updates the position book (watchlist) first
+11447:     try:
+11448:         book_apply(norm, text, msg_id, st)
+11449:     except Exception as e:
+11450:         log(f"book_apply err msg {msg_id}: {e}")
+11451:     # D143: signal scorecard — HIS axis: every signal is recorded the moment
+11452:     # it arrives (entry now, exit/claim later from his own message), scored
+11453:     # WIN/LOSS on HIS numbers, separate from our paper book. Advisory only:
+11454:     # never blocks, never trades, never raises into the pipe. Runs BEFORE the
+11455:     # INVALID return: his exits ('bought back at $235') and bare claims
+11456:     # ('80% up') carry no strikes, so validate_card fails them — the
+11457:     # scorecard must still see every message.
+11458:     try:
+11459:         import signal_scorecard as _sc
+11460:         if _sc.enabled():          # D145: never from a test fixture replay
+========================= main claim route
+11550:     # D134 belt: a %-status message ('10% up') never trades — the no-command
+11551:     # branch below must take it even if a text structure would satisfy the
+11552:     # gate; only a real order ticket ('TO OPEN') may override. The branch
+11553:     # still classifies it as narrative and keeps its D119 lifecycle comment.
+11554:     if ((norm.get("_pct_status") and not _ticket_open)
+11555:             # D272: the P/L report is the profit-side twin of the D193
+11556:             # loss-report class — bookkeeping never trades ('we made 2k ...
+11557:             # after Reverse Buy' rode the reference phrase into the gate)
+11558:             or (is_profit_report(text) and not _ticket_open)
+11559:             # D275: the fill-lag class scores only — the fill is posted,
+11560:             # the entry moment has passed (exits still routed above).
+11561:             # D278: the MULTI-DAY carve — the runway class enters at his
+11562:             # number instead (the score-only stays for the short-dated).
+11563:             or (_fill_done and not _fill_entry_ok)
+11564:             or (plan_deferred(text) and not entry_language(text))
+11565:             or predictive_entry(text)
+11566:             or not (entry_language(text) or has_tradeable_content(text)
+11567:                     or text_struct(text)[0] or _ticket_open or _sp_unv)):
+11568:         # the record-only paths carry the ECONOMICS direction too (the 3284
+11569:         # contract: credit geometry beats the brain label, on every row)
+11570:         norm["direction"] = econ_direction(norm, text)
+11571:         cls = non_entry_class(text)
+11572:         ledger_row({"event": cls.upper(), "msg_id": msg_id,
+11573:                     "instrument": norm.get("instrument"),
+11574:                     "direction": norm["direction"],
+11575:                     "reason": f"labelled '{act}' but no trade command — {cls}",
+========================= D257 judge/reprice
+8415:     The resting single-option entry is judged by the MARKET with the
+8416:     tools (the quote physics + the under print + the flow/levels notes),
+8417:     not by the user:
+8418:       SKIP       the thesis is dead by the evidence — his stated stop is
+8419:                  breached, the mark is gone, the physics say the trade he
+8420:                  described no longer exists, or the gap class (the market
+8421:                  is >10% past his number = we can't get his trade; park
+8422:                  and let the counterfactual settle it). "We can't lose
+8423:                  the trade."
+8424:       CORRECTED  the thesis is alive but the market moved UP past his
+8425:                  number within the bounded band (<= +10%) — cancel and
+8426:                  re-enter at the market-verified value ("appropriate
+8427:                  entry/fill values"). The DOWN move needs no correction:
+8428:                  the resting limit already captures the better price.
+8429:       REST       no death signal and no correction needed. A missing or
+8430:                  unverifiable quote NEVER decides (the D104 doctrine:
+8431:                  only a positive signal can cancel a good trade).
+8432:     Returns (verdict, reason, corrected_px)."""
+8433:     try:
+8434:         entry = float(t.get("entry") or 0)
+8435:     except (TypeError, ValueError):
+8436:         entry = 0.0
+8437:     if not entry or not t.get("opt_id"):
+8438:         return ("REST", "no entry/opt to judge", None)
+8439:     try:
+8440:         mk = opt_quote(t.get("opt_id"), ttl=0)
+8441:         mk = float(mk) if mk else None
+8442:     except Exception:
+8443:         mk = None
+8444:     if not mk:
+8445:         return ("REST", "no quote — never blocks (D104)", None)
+8446:     try:
+8447:         stop = float(t.get("stop")) if t.get("stop") else None
+8448:     except (TypeError, ValueError):
+8449:         stop = None
+8450:     # the death tests (the can't-lose rule)
+8451:     if mk <= 0:
+8452:         return ("SKIP", f"mark {mk:g} is gone — the thesis is dead", None)
+8453:     if stop and mk < stop:
+8454:         return ("SKIP", f"his stop {stop:g} breached at mark {mk:g} "
+8455:                         f"— we can't lose the trade", None)
+8456:     gap = abs(mk - entry) / entry
+8457:     # the physics corroboration on a wide gap (the D249 pattern: the mark
+8458:     # must verify against the under at its own moment)
+8459:     if gap > 0.50:
+8460:         S, right, strike = None, "", 0.0
+8461:         try:
+8462:             occ = str(t.get("opt_id") or "")
+8463:             # the OCC suffix is fixed: ...YYMMDD + C/P + 8-digit strike
+8464:             right = "call" if occ[-9] == "C" else "put"
+8465:             strike = float(occ[-8:]) / 1000.0
+8466:             S = _under_quote(t.get("opt_underlying") or t.get("symbol"))
+8467:         except Exception:
+8468:             pass
+8469:         if S and strike and mk < 0.5 * entry:
+8470:             otm = ((strike - S) / S) if right == "call" else ((S - strike) / S)
+8471:             if otm > 0.25:
+8472:                 return ("SKIP", f"thesis dead: {otm:.0%} OTM vs spot "
+8473:                                 f"{S:,.2f} at mark {mk:g} (his {entry:g})",
+8474:                         None)
+8475:     # the gap class: the market is far past his number either way — we
+8476:     # cannot take HIS trade at a price he never contemplated
+8477:     if mk > entry * 1.10:
+8478:         return ("SKIP", f"gap class: mark {mk:g} is "
+8479:                         f"{(mk / entry - 1):.0%} past his {entry:g} — "
+8480:                         f"park and verify", None)
+8481:     # the bounded correction (the thesis is alive, the market moved up)
+8482:     if mk > entry * 1.02 and market_open_now():
+8483:         return ("CORRECTED", f"the market moved: {entry:g} -> {mk:g} "
+8484:                              f"(bounded, never chased)", round(mk, 2))
+8485:     return ("REST", "thesis alive — the order works", None)

@@ -1,0 +1,6 @@
+ * 0.97, 2)} order {oid} ({reason})")
+    except Exception as e:
+        log(f"opt close FAILED {t['opt_id']}: {e} — stays open")
+        _close_fail_guard(t, e)                      # D288
+        return
+ 

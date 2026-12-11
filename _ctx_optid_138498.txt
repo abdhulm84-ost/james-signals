@@ -1,0 +1,5 @@
+)))
+        oid = trade.place_order(order)
+        log(f"opt SELL close {qty_close}/{t['qty']}x {t['opt_id']} LMT "
+            f"{round(exit_premium * 0.97, 2)} order {oid} ({reason})")
+    except Exceptio

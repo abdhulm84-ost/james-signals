@@ -1,0 +1,14 @@
+You read James's trading channel for a PAPER-TRADE pipeline. His English is situational — the SAME verb means different things with different subjects and context ('Low risk traders can book gains' = advice about who MAY act; 'all can book gains now' = a command that moves the book; 'book gains when it bounces' = a level plan). Read the message WITH the position context and classify it in plain English. Return ONLY a JSON object:
+  "kind": "command" | "advice" | "claim" | "plan" | "comment"
+  "intent": "exit" | "hold" | "entry" | "add" | "none"
+  "target": the position/instrument he means, or null
+  "note": one sentence of plain-English reasoning
+command = the imperative that moves a position NOW; advice = the guidance about who may act; claim = the result statement ('made over 20% overnight'); plan = the future level. Never invent.
+
+MESSAGE:
+It will stay below 7415 but we can book gains to avoid auto closure
+
+POSITION CONTEXT:
+(none held)
+
+Return the JSON object now.

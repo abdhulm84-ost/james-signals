@@ -1,0 +1,4 @@
+   if fill:
+                t["entry"] = float(fill)
+            t["status"] = "open_opt" if t.get("opt_id") else "open_tiger"
+            log(f"fill confirmed {t['symbol']} order {t['order_id']} @ {t['entr

@@ -1,0 +1,150 @@
+6501:     # a valid trade as a 'bad print'). Known roots count case-insensitively;
+6502:     # and 4-digit covers BOTH scales (RUT ~1500-3500 vs SPX ~3500-8000).
+6503:     if not re.search(r"\b(spxw?|ndxw?|rutw?|spy|qqq|iwm|dia)\b",
+6504:                      text or "", re.I):
+6505:         ks = [float(l["strike"]) for l in legs_raw if l.get("strike")]
+6506:         if ks:
+6507:             mx = max(ks)
+6508:             if mx >= 10000 and under != "NDX":
+6509:                 log(f"multileg msg {msg_id}: no ticker, 5-digit strikes — "
+6510:                     f"re-anchored {under} -> NDX")
+6511:                 under = "NDX"
+6512:             elif 1000 <= mx < 10000:
+6513:                 _new_u = "RUTW" if mx < 3500 else "SPXW"
+6514:                 if under != _new_u:
+6515:                     log(f"multileg msg {msg_id}: no ticker, 4-digit strikes — "
+6516:                         f"re-anchored {under} -> {_new_u}")
+6517:                 under = _new_u
+6518:             elif under in ("SPXW", "RUTW", "NDX"):
+6519:                 park_signal(norm, msg_id, text,
+6520:                             f"no ticker in text and strikes {min(ks):g}-{mx:g} are "
+6521:                             f"equity-scale against index root {under} — ambiguous")
+6522:                 save_state(st)
+6523:                 return
+6524:     # CHART-IMAGE GUARD (msg 4047): an image-only "structure" whose strikes are
+6525:     # really chart annotations (7378, then 57.7%, 1.16x, 7424.4, 64.0) reaches
+6526:     # the broker as five nonsense contracts. Against an INDEX root every strike
+6527:     # must sit inside 0.5-1.5x spot; money that far off is prose, not a strike.
+6528:     # Against a ticker-less card, compare strikes to their OWN median: a real
+6529:     # structure is tight around it, chart annotations (57.7%, 64.0) are orders of
+6530:     # magnitude adrift. Median-based so a mis-resolved instrument cannot park a
+6531:     # good trade.
+6532:     _gk = sorted(float(l["strike"]) for l in legs_raw if l.get("strike"))
+6533:     if len(_gk) >= 2:
+6534:         _med = _gk[len(_gk) // 2]
+6535:         _off = [k for k in _gk if not (0.5 * _med <= k <= 1.5 * _med)]
+6536:         if _off and _med > 0:
+6537:             _sp = ", ".join("%g" % k for k in _off)
+6538:             push("🖼️ STRIKES OFF THEIR OWN SCALE (msg %s) — %s beside a "
+6539:                  "median of %g. Parked; the image is a chart, not an order."
+6540:                  % (msg_id, _sp, _med), st)
+6541:             capture_chart_levels(text, msg_id, st, under)
+6542:             park_signal(norm, msg_id, text,
+6543:                         "strikes %s sit outside 0.5-1.5x the structure median %g — "
+6544:                         "chart annotations read as strikes" % (_sp, _med))
+6545:             log(f"multileg msg {msg_id}: strikes off median {_med} — {_gk}")
+6546:             save_state(st)
+6547:             return
+6548:     # LEG COUNT: the Tradier multileg builder sends legs[:4], so a fifth leg
+6549:     # is silently DROPPED (order books 4, the trade stores 5, the close then
+6550:     # leaves the fifth live). Park >4 rather than trade a half-structure.
+6551:     if len(legs_raw) > 4:
+6552:         push("✋ %d LEGS (msg %s) — Tradier takes 4 per order; parked rather "
+6553:              "than dropping the fifth." % (len(legs_raw), msg_id), st)
+6554:         park_signal(norm, msg_id, text,
+6555:                     f"{len(legs_raw)} legs but the venue takes 4 per multileg "
+6556:                     f"order — parked, not truncated")
+6557:         log(f"multileg msg {msg_id}: {len(legs_raw)} legs > 4 — parked")
+6558:         save_state(st)
+6559:         return
+6560:     if "inconsistent" in tflags:
+6561:         desc = " / ".join(
+6562:             f"{l['action'].upper()} {l['strike']:g}{(l['right'] or '?')[0].upper()}" for l in tl)
+6563:         push(f"🚩 SPREAD INCONSISTENT (msg {msg_id}) — parked, not traded\n"
+6564:              f"{under}: {desc}\nText says collect but the strike order implies a "
+6565:              f"debit (likely typo) — verify manually.", st)
+6566:         park_signal(norm, msg_id, text,
+6567:                     "text legs contradict the stated credit — sell/buy strikes "
+6568:                     "inverted (likely typo), not auto-traded")
+6569:         log(f"multileg msg {msg_id}: inconsistent text legs — parked")
+6570:         save_state(st)
+6571:         return
+6572:     # SPREAD-BOOK MINIMUM: a re-send of a structure we already hold is an
+6573:     # ack / possible add, NEVER a silent second position (a wrong trade is
+6574:     # worse than a missed one). James re-sends the same spread at new credits
+6575:     # (msg 3482 $425 -> msg 3548 $345). EXPLICIT ADD language ("add more",
+6576:     # "again", "double size") is a real instruction to scale in: place it and
+6577:     # merge into the open position (weighted average credit).
+6578:     add_target = None
+6579:     sig = _legs_sig(legs_raw)
+6580:     if sig:
+6581:         for tid, pos in (st.get("open") or {}).items():
+6582:             if not isinstance(pos, dict):
+6583:                 continue
+6584:             if pos.get("instrument") != under:
+6585:                 continue
+6586:             pst = str(pos.get("status", ""))
+6587:             if not (pst.startswith("open") or pst == "pending_entry"):
+6588:                 continue
+6589:             # D160: a replica books 4 legs (sells + wings) while the re-send
+6590:             # text still names only the 2 sells — match either signature or a
+6591:             # second bounded pair opens on the same message family.
+6592:             if (_legs_sig(pos.get("legs")) != sig
+6593:                     and _legs_sig(pos.get("replica_of")) != sig):
+6594:                 continue
+6595:             if _add_language(text):
+6596:                 add_target = tid
+6597:                 break
+6598:             # D219 (2026-12-03, user "yep add-on"): a fresh re-call of a
+6599:             # structure we hold is HIS scale-in — the ADD, not a re-send
+6600:             # artifact (the D56 re-deliveries park at ingest and never reach
+6601:             # here). The shadow ledger scored the plain re-calls "MISSED
+6602:             # TRADE (ack cost us)" (+$550..620 each).
+6603:             if _resend_add_hit(text, pos, msg_id):
+6604:                 add_target = tid
+6605:                 break
+6606:             pos.setdefault("re_sends", []).append(
+6607:                 {"msg_id": msg_id, "ts": now(),
+6608:                  "credit": tcredit or norm.get("entry")})
+6609:             # D151: a re-send whose TEXT carries an explicit expiry that
+6610:             # DIFFERS from the booked one is a text-vs-ticket conflict
+6611:             # (4567/4568: booked 11/27 via fallback, his text said "for 11/24")
+6612:             # — alarm loudly; the exit scope will otherwise pick the wrong one.
+6613:             try:
+6614:                 # only compare when the TEXT really carries a date — the
+6615:                 # resolver's next-Friday FALLBACK is not "his text" (4576: an
+6616:                 # image twin with no date false-alarmed against 11/24).
+6617:                 _tx = None
+6618:                 if _DATE_STATED.search(text or ""):
+6619:                     _tx = _signal_expiry(None, text, asof=None)
+6620:                 if _tx and pos.get("expiry") and \
+6621:                         str(_tx)[:10] != str(pos.get("expiry"))[:10]:
+6622:                     push("⚠️ EXPIRY CONFLICT (msg %s) — text says %s but %s "
+6623:                          "is booked %s. Verify NOW." % (
+6624:                              msg_id, _tx, tid, pos.get("expiry")), st)
+6625:                     ledger_row({**norm, "event": "EXPIRY_CONFLICT",
+6626:                                 "msg_id": msg_id, "trade_id": tid,
+6627:                                 "reason": f"text { _tx} vs booked "
+6628:                                           f"{pos.get('expiry')}",
+6629:                                 "raw": (text or "")[:80]})
+6630:                     # D179 (2026-11-28): the TEXT date wins over a GUESSED
+6631:                     # expiry while the position is still a REST (nothing at
+6632:                     # market risk): cancel the wrong rest and re-place with
+6633:                     # the text's date through place.txt. TL4711 was image-only
+6634:                     # -> guessed next-Friday (12/04); its text twin 4712
+6635:                     # ('for today' = 11/27) was deduped and the wrong rest
+6636:                     # stood (the TL4702 repeat) — the rest was still resting
+6637:                     # when the twin arrived, so this corrects it live. A
+6638:                     # FILLED wrong-expiry position only alarms (flipping a
+6639:                     # live position on an inference is its own wrong trade).
+6640:                     if pos.get("expiry_guessed") and \
+6641:                             str(pos.get("status")) == "pending_entry":
+6642:                         try:
+6643:                             if pos.get("order_id"):
+6644:                                 _TRADIER().cancel(pos["order_id"])
+6645:                         except Exception as _ce:
+6646:                             log(f"D179 cancel {tid}: {type(_ce).__name__}: {_ce}")
+6647:                         _old_exp = pos.get("expiry")
+6648:                         pos["status"] = "closed"
+6649:                         pos["pnl"] = 0.0
+6650:                         pos["fill_note"] = (

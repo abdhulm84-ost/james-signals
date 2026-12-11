@@ -1,0 +1,7 @@
+"})
+    return _parse_q(json.loads(urllib.request.urlopen(req, timeout=12).read()))
+
+
+def opt_quote(opt_id, ttl=5):
+    """Real-time-ish option premium. Index roots quote on SANDBOX (prod has no
+    SPXW ch

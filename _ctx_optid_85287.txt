@@ -1,0 +1,9 @@
+ if v:
+                return float(v)
+    except Exception as e:
+        log(f"opt mark failed {t['opt_id']}: {type(e).__name__}: {e}")
+    return None
+
+
+def spread_credit_mid(under, expiry, legs):
+    """

@@ -1,0 +1,6 @@
+     # then verify fill before marking open_tradier (same as open_option_trade pattern)
+            t_status = "pending_entry"
+            t_fill_note = ex.reason
+            t_order_id = ex.order_id
+            log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
+            # FILL VERIFICATION:

@@ -1,0 +1,8 @@
+    if val:
+            break
+    if val is None and root in _PROXY:
+        pocc, div = _proxy_occ(opt_id)
+        if pocc:
+            try:
+                raw = _fetch_quote("prod", pocc)
+               

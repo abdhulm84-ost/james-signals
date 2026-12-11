@@ -1,0 +1,9 @@
+ qc = tiger()
+    if qc is None:
+        return None
+    try:
+        df = qc.get_option_briefs([t["opt_id"]])
+        if df is None or not len(df):
+            return None
+        row = df.iloc[0]
+        

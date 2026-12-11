@@ -1,0 +1,4 @@
+om james_core import Record as _R, MsgClass as _M, Action as _A, Leg as _L
+        occ = str(t.get("opt_id") or "")
+        strike = float(occ[-8:]) / 1000.0
+        right = "call" if occ[-9] == "C" else "p

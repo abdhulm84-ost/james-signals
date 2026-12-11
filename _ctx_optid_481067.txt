@@ -1,0 +1,5 @@
+et("opt_id") or "").upper().replace(" ", "")
+    try:
+        strike, right, _ = leg
+        return opt_identifier(str(t.get("symbol") or t.get("instrument") or
+                                  t.get("opt_

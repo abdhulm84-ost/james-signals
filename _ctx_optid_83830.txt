@@ -1,0 +1,9 @@
+OOTS else ("prod", "sandbox")
+    for env in envs:
+        try:
+            val = _fetch_quote(env, opt_id)
+        except Exception:
+            val = None
+        if val:
+            break
+    if val is N

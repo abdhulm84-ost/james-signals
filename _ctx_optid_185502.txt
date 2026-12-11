@@ -1,0 +1,6 @@
+[1])[:1].lower())
+        return bool(rights) and bool(rights & {fam.lower()})
+    rid = str(t.get("opt_id") or "")
+    if " " in rid:
+        try:
+            return rid.split(" ", 1)[1][6].upper() == fam

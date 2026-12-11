@@ -1,0 +1,7 @@
+te permission",
+                    "raw": (card.get("rationale") or "")[:80]})
+        log(f"opt: {opt_id} no premium and no quote — ledger-only")
+        save_state(st)
+        return
+
+    # qty: screensh

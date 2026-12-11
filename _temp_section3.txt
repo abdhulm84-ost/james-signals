@@ -1,0 +1,150 @@
+6651:                             f"wrong-expiry rest cancelled (guessed {_old_exp}); "
+6652:                             f"text says {_tx} — re-placing (D179)")
+6653:                         st.setdefault("closed", {})[tid] = pos
+6654:                         st.get("open", {}).pop(tid, None)
+6655:                         ledger_row({**pos, "event": "EXIT", "msg_id": msg_id,
+6656:                                     "reason": pos["fill_note"]})
+6657:                         try:
+6658:                             _job_norm = dict(norm)
+6659:                             _job_norm["expiry"] = str(_tx)[:10]
+6660:                             _job_norm.pop("expiry_guessed", None)
+6661:                             with open(PLACE, "a", encoding="utf-8") as _f:
+6662:                                 _f.write(json.dumps(
+6663:                                     {"norm": _job_norm, "text": text,
+6664:                                      "msg_id": f"{msg_id}R"}) + "\n")
+6665:                             push(f"🔧 EXPIRY CORRECTED (msg {msg_id}) — {tid} "
+6666:                                  f"guessed {_old_exp}; the text says {_tx}: "
+6667:                                  f"rest cancelled, re-placing with the right "
+6668:                                  f"date (D179).", st)
+6669:                             log(f"D179 msg {msg_id}: guessed {_old_exp} -> "
+6670:                                 f"{_tx}; {tid} voided, re-place queued")
+6671:                         except Exception as _je:
+6672:                             log(f"D179 place.txt: {type(_je).__name__}: {_je}")
+6673:                         save_state(st)
+6674:                         return
+6675:                     if pos.get("expiry_guessed"):
+6676:                         push(f"🛑 WRONG EXPIRY FILLED (msg {msg_id}) — {tid} "
+6677:                              f"holds {pos.get('expiry')} but the text says "
+6678:                              f"{_tx}: close and re-place manually (D179).", st)
+6679:             except Exception:
+6680:                 pass
+6681:             ledger_row({"event": "RESEND", "msg_id": msg_id, "trade_id": tid,
+6682:                         "instrument": under,
+6683:                         "reason": f"same structure already open as {tid} — "
+6684:                                   f"no duplicate opened (possible add/re-send)",
+6685:                         "raw": (text or "")[:80]})
+6686:             # D119: lifecycle — re-send joined existing trade
+6687:             try:
+6688:                 import trade_lifecycle as _tlc
+6689:                 _tlc.add_to_lifecycle(tid, msg_id,
+6690:                                       f"re-send of {under}", text or "")
+6691:             except Exception:
+6692:                 pass
+6693:             # SHADOW-TEST (user request): paper-track what auto-trading this
+6694:             # re-send would have done, under its own SIM alias in a SEPARATE
+6695:             # namespace — never ordered, never exited, never counts toward
+6696:             # max_open. Shadow PnL > 0 at expiry = the ack policy missed a trade.
+6697:             # D152: only for messages with REAL entry evidence — msg 4548 (a
+6698:             # metals commentary, card-hallucinated legs matching TL4551) was
+6699:             # acked fine but fabricated a "MISSED TRADE" shadow verdict on a
+6700:             # message that was never a trade. Evidence = text-structured legs,
+6701:             # an entry verb, or ticket wording ("TO OPEN") on the image.
+6702:             sh_evidence = bool(tl) or entry_language(text) or bool(
+6703:                 re.search(r"\bTO\s+OPEN\b",
+6704:                           str(norm.get("message_on_image") or "")))
+6705:             sh_id = f"SIM{msg_id}"
+6706:             if sh_evidence and all(l.get("strike") and l.get("right")
+6707:                                    for l in legs_raw):
+6708:                 sh_exp = _signal_expiry(norm.get("expiry"), text,
+6709:                                        asof=_asof_for_msg(msg_id, st))
+6710:                 sh_qty = sized_qty(norm.get("qty"), band=norm.get("_band"))
+6711:                 st.setdefault("shadow", {})[sh_id] = {
+6712:                     "id": sh_id, "msg_id": msg_id, "instrument": under,
+6713:                     "legs": [(l.get("strike"), str(l.get("right")).lower(),
+6714:                               str(l.get("action")).lower())
+6715:                              for l in legs_raw if l.get("strike")],
+6716:                     # D51: the re-send text may carry no credit (4043: 'are
+6717:                     # nearly 100%') — borrow the matched position's entry so
+6718:                     # the expiry verdict is not a meaningless 0.00.
+6719:                     "credit": tcredit or norm.get("entry") or pos.get("entry"),
+6720:                     "qty": sh_qty,
+6721:                     "expiry": sh_exp, "pos_expiry": pos.get("expiry"),
+6722:                     "expiry_match": str(pos.get("expiry") or "") == str(sh_exp),
+6723:                     "status": "sh_open", "opened": now(),
+6724:                     "raw": (text or "")[:80]}
+6725:                 ledger_row({"event": "SHADOW", "trade_id": sh_id, "msg_id": msg_id,
+6726:                             "instrument": under, "qty": sh_qty,
+6727:                             "entry": tcredit or norm.get("entry"),
+6728:                             "reason": f"SIM alias: shadow entry for acked re-send "
+6729:                                       f"(expires {sh_exp}) — tests the ack policy",
+6730:                             "raw": (text or "")[:80]})
+6731:                 log(f"multileg msg {msg_id}: shadow {sh_id} entry (exp {sh_exp}) "
+6732:                     f"for acked re-send")
+6733:             log(f"multileg msg {msg_id}: duplicate of open {tid} — acked, not traded")
+6734:             push("🔁 RE-SEND/ADD? (msg %s) — same %s structure already OPEN as %s "
+6735:                  "(credit now %s). No duplicate opened — shadow-tracked as %s. "
+6736:                  "If this is an ADD, say so explicitly (e.g. 'add more')."
+6737:                  % (msg_id, under, tid, tcredit or norm.get("entry") or "?", sh_id), st)
+6738:             save_state(st)
+6739:             return
+6740:     # Tradier REJECTS a past expiry: resolve text-first ("for today"/"for 11/6")
+6741:     # D69: a QUEUED message must date from when it was SENT, not when it is
+6742:     # finally parsed — Monday's 0DTE parsed on Tuesday would become Tuesday's
+6743:     # expiry (a different, wrong trade). The queue record carries the send time.
+6744:     _asof = None
+6745:     _rec = (st.get("parse_retry") or {}).get(str(msg_id))
+6746:     if _rec:
+6747:         _at = _rec.get("seen_at") or _rec.get("at") or 0
+6748:         _asof = us_session_at(time.strftime("%Y-%m-%d %H:%M:%S",
+6749:                                             time.localtime(_at)))
+6750:     # D206 (2026-12-04): the same at the multileg door — a date PRINTED on
+6751:     # the image (the ticket's 'C 11/27') is a visible date; seed it so the
+6752:     # no-date park cannot fire and the booked contract is the ticket's,
+6753:     # never the next-Friday guess.
+6754:     if not norm.get("expiry"):
+6755:         _ix = _image_date(norm)
+6756:         if _ix:
+6757:             norm["expiry"] = _ix
+6758:     expiry = _signal_expiry(norm.get("expiry"), text, asof=_asof)
+6759:     # D151 (2026-11-23): when NEITHER text nor image carries a date, the
+6760:     # resolver falls back to next-Friday — a GUESS. TL4567 booked 11/27 this
+6761:     # way while his text twin said "for 11/24" and his exit said "today's n
+6762:     # tomorrow" (the scope decision then kept a wrong-contract position).
+6763:     # A guessed expiry must be LOUD and recorded on the trade.
+6764:     if expiry and not norm.get("expiry") and not _DATE_STATED.search(text or "")             and _dte_context_ok(text, msg_id):
+6765:         # D221: the in-session context resolves the date — his bare
+6766:         # 'collect $390-395' class (msg 4863: he filled 15 @ 3.95 and won
+6767:         # the full credit at the 7,404.2 settle) is today's 0DTE.
+6768:         expiry = us_session_for_today().isoformat()[:10]
+6769:         norm["expiry"] = expiry
+6770:         norm["expiry_guessed"] = True
+6771:         push("🗓️ DATE BY CONTEXT (msg %s) — no date stated; the live session "
+6772:              "makes it today's 0DTE (%s). The band/credit/3-lot gates govern "
+6773:              "(D221)." % (msg_id, expiry), st)
+6774:         ledger_row({**norm, "event": "EXPIRY_CONTEXT", "msg_id": msg_id,
+6775:                     "reason": f"no date stated — today's 0DTE ({expiry}) by "
+6776:                               f"the in-session context (D221)",
+6777:                     "raw": (text or "")[:80]})
+6778:     if expiry and _expiry_far(expiry):
+6779:         # D255: the correction order — his own TICKET image first (the
+6780:         # fields land async: the bounded window, the D188 pattern), the
+6781:         # day-of-month snap second, the park third.
+6782:         _imgx = _image_expiry_wait(norm)
+6783:         if _imgx:
+6784:             push("🔧 DATE FROM TICKET (msg %s) — '%s' is a typo; his ticket "
+6785:                  "reads %s (D255)." % (msg_id, str(expiry)[:10], _imgx), st)
+6786:             ledger_row({**norm, "event": "EXPIRY_TICKET", "msg_id": msg_id,
+6787:                         "reason": f"typo date {str(expiry)[:10]} -> {_imgx} "
+6788:                                   f"(the ticket image wins, D255)",
+6789:                         "raw": (text or "")[:80]})
+6790:             expiry = _imgx
+6791:             norm["expiry"] = expiry
+6792:             norm["expiry_guessed"] = False
+6793:             norm["expiry_src"] = "D255-ticket"
+6794:         if not _imgx:
+6795:             _snap = _snap_typo_date(text)
+6796:             if _snap:
+6797:                 push("🔧 DATE SNAPPED (msg %s) — '%s' is a month typo; the day "
+6798:                      "names %s (D229)." % (msg_id, str(expiry)[:10], _snap), st)
+6799:                 ledger_row({**norm, "event": "EXPIRY_SNAP", "msg_id": msg_id,
+6800:                             "reason": f"month typo {str(expiry)[:10]} -> {_snap} "

@@ -1,0 +1,7 @@
+xcept Exception:
+                debt = True
+    elif t.get("opt_id"):
+        q = opt_quote(t.get("opt_id"), ttl=0)
+        if q is None:
+            return False, None
+        tot = -q                    

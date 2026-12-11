@@ -1,0 +1,8 @@
+to is already 1.
+    if not is_lotto:
+        _est = None
+        try:
+            _est = opt_quote(opt_identifier(underlying, expiry, right, strike))
+        except Exception:
+            _est = None
+     

@@ -1,0 +1,75 @@
+1: """day_close_report.py — the day's final P&L into Saved Messages, right
+2: after the bell (the user checks it from the office).
+3: 
+4: Pulls the book as-is (state.json = provenance source), computes the day's
+5: realized + remaining open marks, notes any expiry-settle status, and pushes
+6: via push_report.py. One-shot scheduled (JamesDayCloseReport).
+7: 
+8: Run: python day_close_report.py
+9: """
+10: import csv
+11: import json
+12: import pathlib
+13: import subprocess
+14: import sys
+15: import time
+16: 
+17: HERE = pathlib.Path(__file__).resolve().parent
+18: DAY_START = "2026-11-30 10:00"   # UTC — the NZ-day boundary for this run
+19: 
+20: 
+21: def main():
+22:     st = json.loads((HERE / "state.json").read_text(encoding="utf-8"))
+23:     L = [f"📊 CLOSE REPORT — {time.strftime('%Y-%m-%d %H:%M')} NZ "
+24:          f"(the bell has rung)", ""]
+25: 
+26:     real = 0.0
+27:     L.append("REALIZED today:")
+28:     for k, v in (st.get("closed") or {}).items():
+29:         if str(v.get("exit_ts") or "") >= DAY_START:
+30:             p = float(v.get("pnl") or 0)
+31:             real += p
+32:             L.append(f"  {k} {v.get('instrument')} {p:+.2f} "
+33:                      f"— {(v.get('fill_note') or '')[:50]}")
+34:     L.append(f"  realized total: {real:+.2f}")
+35:     L.append("")
+36: 
+37:     mark = 0.0
+38:     L.append("STILL OPEN (mark):")
+39:     for k, v in (st.get("open") or {}).items():
+40:         try:
+41:             px = float(v.get("_exit_mark") or v.get("entry"))
+42:             e = float(v.get("entry"))
+43:             q = float(v.get("qty") or 1)
+44:             if v.get("legs"):
+45:                 upnl = (e - px) * 100 * q            # credit spread sold
+46:             else:
+47:                 d = 1 if str(v.get("direction")) == "long" else -1
+48:                 upnl = d * (px - e) * 100 * q
+49:             mark += upnl
+50:             L.append(f"  {k} {v.get('instrument')} entry {e} mark {px} "
+51:                      f"-> {upnl:+.2f} exp {v.get('expiry')}")
+52:         except Exception:
+53:             L.append(f"  {k} {v.get('instrument')} (mark n/a)")
+54:     L.append(f"  open-mark total: {mark:+.2f}")
+55:     L.append("")
+56:     L.append(f"DAY TOTAL (realized + marks): {real + mark:+.2f}")
+57:     L.append("")
+58: 
+59:     # an expiry today that has not settled yet gets the plain math
+60:     for k, v in (st.get("open") or {}).items():
+61:         if str(v.get("expiry") or "")[:10] == "2026-11-30":
+62:             L.append(f"NOTE {k} expires TODAY and has not settled yet — "
+63:                      f"the settle books it shortly.")
+64:     L.append("")
+65:     L.append("Full morning review (with the pattern + verdict) was pushed "
+66:              "at 07:00. — Z")
+67: 
+68:     out = HERE / "day_close_report.md"
+69:     out.write_text("\n".join(L), encoding="utf-8")
+70:     print(f"wrote {out} ({len(L)} lines)")
+71:     r = subprocess.run([sys.executable, str(HERE / "push_report.py"),
+72:                         str(out)], capture_output=True, text=True)
+73:     print((r.stdout or "")[-200:], (r.stderr or "")[-200:])
+74:     return 0
+75: 

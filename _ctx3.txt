@@ -1,0 +1,7 @@
+verify fill before marking open_tradier (fixes ghost positions where
+            # order placed but never filled, leaving book in open_tradier with no venue position)
+            t["order_id"] = ex.order_id
+            t["status"] = "pending_entry"
+            t["fill_note"] = ex.reason
+            log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
+            # FILL VERIFICATION: acceptance 

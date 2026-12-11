@@ -1,0 +1,14 @@
+never filled, leaving book in open_tradier with no venue position)
+            t["order_id"] = ex.order_id
+            t["status"] = "pending_entry"
+            t["fill_note"] = ex.reason
+            log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
+            # FILL VERIFICATION: acceptance is not a fill - verify before marking open
+            time.sleep(3)
+            st_o, fill = _tradier_close_status(ex.order_id)
+            su = (st_o or "").upper()
+            if _st_is_filled(su):
+                _sig_e = t.get("entry")      # D139: signal, before rebase overwrites
+                rebase_levels(t, fill)
+                t["status"] = "open_tradier"
+                t["fill_note"

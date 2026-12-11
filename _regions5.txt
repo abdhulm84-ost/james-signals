@@ -1,0 +1,54 @@
+========================= timegm site A
+404:                 # The verdicts still ROW from entry (the evidence); only
+405:                 # the EXITS wait. An immediate-loss escape hatch stays: a
+406:                 # loss beyond 2x the TPO band (the -20% x2 = -40%) exits
+407:                 # before the hold expires.
+408:                 try:
+409:                     _opn = time.mktime(time.strptime(
+410:                         str(t.get("opened") or "")[:19], "%Y-%m-%d %H:%M:%S"))
+411:                 except (ValueError, TypeError):
+412:                     _opn = 0
+413:                 _age_ok = (now - _opn) > float(
+414:                     jp.CFG.get("tx_min_hold_s", 1800))
+415:                 if not _age_ok:
+416:                     try:
+========================= timegm site B
+507:                 if not (t.get("legs") or t.get("opt_id")):
+508:                     continue
+509:                 # min-hold: never flow-exit a position younger than the
+510:                 # window the flow evidence even covers
+511:                 try:
+512:                     opened = time.mktime(time.strptime(
+513:                         str(t.get("opened"))[:19], "%Y-%m-%d %H:%M:%S"))
+514:                 except (ValueError, TypeError):
+515:                     opened = now
+516:                 if now - opened < min_hold:
+517:                     continue
+518:                 nxt = float(t.get("_flow_next") or 0)
+========================= james_exec place_stock
+270:         import requests
+271:         try:
+272:             r = requests.post(
+273:                 f"{self.cfg.base_url}/accounts/{self.cfg.account_id}/orders",
+274:                 headers={"Authorization": f"Bearer {self.cfg.access_token}",
+275:                          "Accept": "application/json"},
+276:                 data={"class": "equity", "symbol": sym, "side": side,
+277:                       "quantity": qty, "type": "market",
+278:                       "duration": getattr(trade, "duration", "day")},
+279:                 timeout=40)
+280:             oid = (r.json().get("order") or {}).get("id")
+281:             if oid:
+282:                 return ExecResult(ok=True, venue=self.venue,
+283:                                   reason=f"equity {side} {qty} {sym}", order_id=str(oid))
+284:             return ExecResult(ok=False, venue=self.venue,
+285:                               reason=f"HTTP {r.status_code}: {r.text[:80]}")
+286:         except Exception as e:
+287:             return ExecResult(ok=False, venue=self.venue,
+288:                               reason=f"{type(e).__name__}: {e}")
+289: 
+290:     def close(self, trade: dict, limit_price: Optional[float] = None,
+291:               qty: Optional[int] = None) -> ExecResult:
+292:         """Close a Tradier position with CLOSE sides (buy_to_close/sell_to_close).
+293: 
+294:         Tradier rejects open sides on legs that cover a position ("must be
+295:         placed as a Buy to Cover"). Legs are reversed from the trade record;

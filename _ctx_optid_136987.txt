@@ -1,0 +1,4 @@
+rder(id=t["order_id"])
+                log(f"opt entry unfilled, cancelled BUY {t['order_id']} ({t['opt_id']})")
+            except Exception as e:
+                log(f"opt cancel failed {t['order_id']}: {

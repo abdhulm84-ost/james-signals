@@ -1,0 +1,3 @@
+["fill_note"] = ex.reason
+                        opt_id = f"{under} {expiry}"  # D329: multileg identifier
+                        opt_id = f"{under} {expiry}"  # D329: multileg

@@ -1,0 +1,9 @@
+None
+
+
+_ROOT_ORDER = ("SPXW", "RUTW", "NDX", "SPX", "RUT", "SPY", "QQQ", "IWM")
+
+
+def _split_opt_id(opt_id):
+    """'SPXW261107C07700000' / 'SPXW 2611...' -> (root, rest) by longest known
+    root prefix; (

@@ -1,0 +1,6 @@
+ is not None:
+            ks.add(float(g("wing_high")))
+        return ks <= named
+    rid = str(g("opt_id") or "")
+    if " " in rid:                                # single option: strike in the id
+      

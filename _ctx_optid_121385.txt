@@ -1,0 +1,5 @@
+der_id
+            t["status"] = "pending_entry"
+            t["fill_note"] = ex.reason
+            opt_id = f"{under} {expiry}"  # D329: multileg identifier
+            log(f"opt TRADIER {qty}x {opt_id} or

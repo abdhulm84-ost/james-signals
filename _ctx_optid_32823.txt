@@ -1,0 +1,7 @@
+ueError):
+        rt = 1.50
+    try:
+        legs = max(1, len(t.get("legs") or []) or (1 if t.get("opt_id") else 1))
+        qty = int(t.get("qty") or 1)
+        return round(legs * qty * rt, 2)
+    except

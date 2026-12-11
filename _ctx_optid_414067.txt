@@ -1,0 +1,8 @@
+id"):
+        return ("REST", "no entry/opt to judge", None)
+    try:
+        mk = opt_quote(t.get("opt_id"), ttl=0)
+        mk = float(mk) if mk else None
+    except Exception:
+        mk = None
+    if not

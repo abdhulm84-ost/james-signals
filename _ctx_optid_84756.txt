@@ -1,0 +1,9 @@
+s a fallback (US-OPT permission is denied)."""
+    _q = None
+    try:
+        _q = opt_quote(t.get("opt_id") or "")
+    except Exception:
+        _q = None
+    if _q:
+        return _q
+    _, _, qc = tiger(

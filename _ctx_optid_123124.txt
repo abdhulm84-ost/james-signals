@@ -1,0 +1,5 @@
+            t["order_id"], t["status"] = oid, "pending"
+                log(f"opt BUY retry {qty}x {opt_id} LMT {lmt} order {oid}")
+                time.sleep(3)
+                check_fill(t)
+            ex

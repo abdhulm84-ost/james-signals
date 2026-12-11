@@ -1,0 +1,7 @@
+in st['manual_settle'] at the expiry-day close
+    print (phantoms / mis-captures). Each entry: id, opt_id, entry, qty, expiry."""
+    n = us_now()
+    if n.hour < after_hour:
+        return
+    try:
+      

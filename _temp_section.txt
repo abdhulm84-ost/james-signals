@@ -1,0 +1,160 @@
+6341:             under = _new
+6342:             norm["instrument"] = _new
+6343:         else:
+6344:             push("❓ UNKNOWN OPTION ROOT (msg %s) — %r is not a root and does not "
+6345:                  "quote. Parked; the image probably carried a chart label."
+6346:                  % (msg_id, under), st)
+6347:             capture_chart_levels(text, msg_id, st, under)
+6348:             park_signal(norm, msg_id, text,
+6349:                         f"root {under!r} is not an option root and has no quote — "
+6350:                         f"unresolvable, parked")
+6351:             log(f"multileg msg {msg_id}: unresolved root {under!r}")
+6352:             save_state(st)
+6353:             return
+6354:     # TEXT-FIRST LEGS: the text is deterministic, the brain is not (it flips
+6355:     # leg counts and elides legs across runs). If the text parses to >=2
+6356:     # fully-resolved legs they override the brain's spread.
+6357:     tl, tflags, tcredit = text_struct(text)
+6358:     if (len(tl) >= 2 and any(l["right"] is None for l in tl)
+6359:             and ("read this as" in (text or "").lower() or "read it as" in (text or "").lower())):
+6360:         _fixed = inherit_rights_from_park(tl, text, _RCV.get(str(msg_id)))
+6361:         if _fixed:
+6362:             tl = _fixed
+6363:             tflags = [f for f in tflags if f != "unknown_right"]
+6364:             ledger_row({**norm, "event": "FIXED", "msg_id": msg_id,
+6365:                         "reason": "correction message: rights inherited from the "
+6366:                                   "parked original",
+6367:                         "raw": (text or "")[:80]})
+6368:     tl, tflags, tcredit = text_struct(text)
+6369:     if len(tl) >= 2 and not any(l["right"] is None for l in tl):
+6370:         legs_raw = tl
+6371:         norm["spread"] = {"type": "credit", "legs": tl, "source": "text"}
+6372:     # 2-DIGIT STRIKES ('Spx lotto 50/60 bull puts' = 7550/7560): anchor to the
+6373:     # current index hundreds. INDEX underlyings only — an equity 62C must stay
+6374:     # 62. PARK (never guess) when no quote exists.
+6375:     if under in ("SPXW", "RUTW", "NDX") and \
+6376:             any((l.get("strike") or 0) < 100 for l in legs_raw):
+6377:         try:
+6378:             q_now = bbc().get_quote("SPX500")
+6379:         except Exception:
+6380:             q_now = None
+6381:         if not q_now:
+6382:             park_signal(norm, msg_id, text,
+6383:                         "2-digit strikes but no quote to anchor the hundreds")
+6384:             save_state(st)
+6385:             return
+6386:         base = int(float(q_now) // 100) * 100
+6387:         for l in legs_raw:
+6388:             if l.get("strike") is not None and l["strike"] < 100:
+6389:                 l["strike"] = base + l["strike"]
+6390:     # DROPPED-LEADING-DIGIT REPAIR (msg 4459): 'Sell 7360P n Buy 345P' — the
+6391:     # thousands digit fell off '7345P'. A credit spread whose short leg is at
+6392:     # index scale (>=1000) but whose long leg is a 3-digit number (100-999) is
+6393:     # a typo, not a chart: an SPX/RUT/NDX option can never carry a 345 strike.
+6394:     # Pad the short leg with the long leg's leading digits to the same count
+6395:     # (7360 + 345 -> 7345); adopt ONLY when the result lands within 100 pts of
+6396:     # the short leg (a real James bull/bear put sits tight around it) AND the
+6397:     # width is not absurd for the credit. Anything ambiguous still parks.
+6398:     if under in ("SPXW", "RUTW", "NDX") and len(legs_raw) == 2:
+6399:         _before = sorted(float(l["strike"]) for l in legs_raw
+6400:                          if l.get("strike") is not None)
+6401:         _repaired = repair_dropped_digit(legs_raw, under)
+6402:         if _repaired:
+6403:             legs_raw = _repaired
+6404:             norm["spread"]["legs"] = legs_raw
+6405:             _small = _before[0] if len(_before) == 2 else 0
+6406:             _after = sorted(float(l["strike"]) for l in legs_raw)
+6407:             _cand = _after[0] if len(_after) == 2 else 0
+6408:             _big = _after[1] if len(_after) == 2 else 0
+6409:             push("🔧 DROPPED-DIGIT REPAIR (msg %s) — %g -> %g beside "
+6410:                  "%g. A %g strike cannot exist on %s; repaired to the "
+6411:                  "paired leg." % (msg_id, _small, _cand, _big, _small, under), st)
+6412:             ledger_row({**norm, "event": "FIXED", "msg_id": msg_id,
+6413:                         "reason": f"dropped-leading-digit {_small:g} -> {_cand:g}",
+6414:                         "raw": (text or "")[:80]})
+6415:             log(f"multileg msg {msg_id}: dropped-digit repair {_small:g} -> {_cand:g}")
+6416:     # CHART-IMAGE GUARD (msg 4047): chart annotations (7378, then 57.7% /
+6417:     # 1.16x / 7424.4 / 64.0) survive the 2-digit anchor as 7457.7 and 7412.44.
+6418:     # A real strike sits on a 0.5 tick; prose does not.
+6419:     _offg = [float(l["strike"]) for l in legs_raw
+6420:              if l.get("strike") is not None
+6421:              and abs(float(l["strike"]) * 2 - round(float(l["strike"]) * 2)) > 1e-9]
+6422:     if _offg:
+6423:         _sp = ", ".join("%g" % k2 for k2 in _offg)
+6424:         push("🖼️ STRIKES OFF THE TICK GRID (msg %s) — %s. Parked; the "
+6425:              "image carries chart numbers, not contracts." % (msg_id, _sp), st)
+6426:         capture_chart_levels(text, msg_id, st, under)
+6427:         park_signal(norm, msg_id, text,
+6428:                     "strikes %s are off the 0.5 tick — chart annotations read as "
+6429:                     "strikes" % _sp)
+6430:         log(f"multileg msg {msg_id}: off-grid strikes {_offg}")
+6431:         save_state(st)
+6432:         return
+6433:     # TEXT vs IMAGE (msgs 3738, 3843): the filled-order TICKET / position shot
+6434:     # is what the broker actually holds. When the text and the image disagree,
+6435:     # the text is a mistype and we would trade a DIFFERENT trade — 3738 traded
+6436:     # 7590/7600 while the ticket was 7600/7610, booked -525. DESIGN RULE: any
+6437:     # ambiguity parks rather than risks (a wrong trade is worse than a missed
+6438:     # one). Check EVERY field the ticket states: strikes, credit, size.
+6439:     _imgs = norm.get("img_strikes") or []
+6440:     _want = sorted({float(l["strike"]) for l in legs_raw if l.get("strike")})
+6441:     _reasons = []
+6442:     if _imgs and _want:
+6443:         # genuine strike conflict = neither set is a subset of the other. A
+6444:         # partial ticket (one leg) or an iron-fly ticket (more legs than the text
+6445:         # named) is NOT a conflict — only a disagreement is.
+6446:         _wset, _iset = set(_want), set(_imgs)
+6447:         if not (_wset <= _iset or _iset <= _wset):
+6448:             _reasons.append(f"strikes {_want} vs ticket {_imgs}")
+6449:     # LEG-COUNT GUARD (2026-11-18): the subset rule above deliberately allows a
+6450:     # partial ticket, but it also let a 2-leg TICKET collapse to a 1-leg trade
+6451:     # when the message was IMAGE-ONLY (msg 3883: ticket said "SELL 10 7700C /
+6452:     # BUY 10 7715C", the brain returned one long call, the subset check passed
+6453:     # and we bought a naked long that expired worthless). With NO text there is
+6454:     # nothing to cross-check, so an image-only message whose ticket names more
+6455:     # strikes than we parsed must PARK - we cannot tell which leg is missing.
+6456:     _img_legs = int(norm.get("img_legs") or 0)
+6457:     _txt_legs = len(legs_raw)
+6458:     if (_img_legs and _txt_legs and _img_legs > _txt_legs
+6459:             and len((text or "").strip()) < 20):
+6460:         _reasons.append(
+6461:             f"image shows {_img_legs} leg(s) but only {_txt_legs} parsed, and "
+6462:             f"there is no text to cross-check")
+6463:     _icr = norm.get("img_credit")
+6464:     if _icr is not None and tcredit:
+6465:         if abs(float(_icr) - float(tcredit)) > 0.15 * max(float(tcredit), 0.01):
+6466:             _reasons.append(f"credit {tcredit:g} vs ticket {_icr:g}")
+6467:     if _reasons:
+6468:         push(f"\u26a0\ufe0f TEXT/IMAGE DISAGREE (msg {msg_id}): {'; '.join(_reasons)}. "
+6469:              f"Parked — the image is what the broker holds.", st)
+6470:         park_signal(norm, msg_id, text,
+6471:                     "text disagrees with the ticket (%s) — not trading a "
+6472:                     "structure nobody ordered" % "; ".join(_reasons))
+6473:         save_state(st)
+6474:         return
+6475:     # D180: an INDEX root cannot have equity-scale contracts — and a text
+6476:     # ticker does NOT make 40/60 valid SPXW strikes (msg 4698: 'Nice drop on
+6477:     # spx ... gains on 40/60 bear calls' named the ticker, skipped the old
+6478:     # no-ticker gate, and only the holiday reject stopped the order). The
+6479:     # ticker fixes the ROOT; the scale check runs for index roots regardless.
+6480:     _ks180 = [float(l["strike"]) for l in legs_raw if l.get("strike")]
+6481:     if _ks180 and str(under).upper() in ("SPXW", "RUTW", "NDX") \
+6482:             and max(_ks180) < 1000:
+6483:         push(f"✋ IMPOSSIBLE STRIKES (msg {msg_id}) — {min(_ks180):g}-"
+6484:              f"{max(_ks180):g} under index root {under}: equity-scale, no "
+6485:              f"such contract (D180).", st)
+6486:         park_signal(norm, msg_id, text,
+6487:                     f"strikes {min(_ks180):g}-{max(_ks180):g} are equity-scale "
+6488:                     f"against index root {under} — impossible contracts (D180)")
+6489:         log(f"multileg msg {msg_id}: equity-scale strikes {_ks180} under "
+6490:             f"{under} — parked")
+6491:         save_state(st)
+6492:         return
+6493:     # STRIKE-SCALE CROSS-CHECK (no-ticker spreads, msg 3579): with no ticker
+6494:     # token in the text the brain's instrument is a guess; strike magnitude is
+6495:     # physical — 5-digit = NDX scale, 4-digit = SPXW scale. Equity-scale
+6496:     # strikes under an INDEX root park instead of trading a nonexistent
+6497:     # contract. A text ticker always wins over this.
+6498:     # D258 (2026-12-07, msg 4964): his ticker casing is his own ("RuT sell
+6499:     # 2775p...") — the old all-caps probe missed it and the 4-digit
+6500:     # re-anchor rebuilt the RUT trade as SPXW (the spot guard then parked

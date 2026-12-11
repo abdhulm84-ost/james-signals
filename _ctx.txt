@@ -1,0 +1,49 @@
+if add_target and add_target in st.get("open", {}):
+            # EXPLICIT ADD: merge into the open position, weighted avg credit
+            p = st["open"][add_target]
+            old_q, old_e = p.get("qty") or 1, p.get("entry")
+            new_q = old_q + qty
+            if rec.credit is not None and old_e is not None:
+                p["entry"] = round((old_e * old_q + rec.credit * qty) / new_q, 4)
+            p["qty"] = new_q
+            p.setdefault("adds", []).append(
+                {"msg_id": msg_id, "qty": qty, "credit": rec.credit,
+                 "order_id": ex.order_id, "expiry": expiry, "ts": now()})
+            p["fill_note"] = (f"add msg {msg_id}: +{qty} @ {rec.credit} "
+                              f"(order {ex.order_id}) — total {new_q}")
+            ledger_row({"event": "ORDER", "trade_id": add_target, "msg_id": msg_id,
+                        "instrument": under, "order_id": ex.order_id,
+                        "qty": qty, "entry": rec.credit,
+                        "reason": f"ADD +{qty} to {add_target} — total {new_q}",
+                        "raw": (text or "")[:80]})
+            log(f"multileg ADD msg {msg_id}: +{qty} to {add_target} -> {new_q} total")
+            push("➕ ADDED (msg %s): %s %s — +%s @ %s (order %s)\n"
+                 "position %s now %s contracts (avg credit %s)"
+                 % (msg_id, under, "fly" if len(legs) >= 4 else "vertical",
+                    qty, rec.credit, ex.order_id, add_target, new_q,
+                    p.get("entry")), st)
+        else:
+            tid = f"TL{msg_id}"
+            _ml_legs = [(l.strike, l.right, l.action) for l in legs]
+            # D82: a credit spread with no stated stop gets one at the same
+            # convention as the single-leg path (1.4x credit), so the manage
+            # loop's stop block actually runs instead of being skipped.
+            _ml_stop = synth_spread_stop(_ml_legs, rec.credit)
+            # D248: the hold-to-level class gets NO synthesized stop —
+            # the real-spot persistent break / his words / the level / the
+            # bell are the exits (the mark-stop is the wrong-trade engine).
+            _d248 = _d248_class(expiry, _ml_legs,
+                                stated_stop=bool(norm.get("_levels_stated")
+                                                 or norm.get("stop")))
+            if _d248:
+                _ml_stop = None
+            st.setdefault("open", {})[tid] = {
+                "id": tid, "msg_id": msg_id, "instrument": under,
+                "direction": dirn, "entry": rec.credit, "qty": qty,
+                "expiry": expiry, "status": "open_tradier", "executor": "tradier",
+                "venue": getattr(_TRADIER(), "venue", "tradier"),
+                "order_id": ex.order_id, "k": 1.0,
+                "legs": _ml_legs,
+                "replica_of": norm.get("replica_of"),
+                "structure": "fly" if len(legs) >= 4 else "vertical",
+                "opened": now(), "fill_note": ex.reason, "pnl": None,

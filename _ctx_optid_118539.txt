@@ -1,0 +1,4 @@
+      label = f"{underlying} {strike:g}{right[0].upper()} {expiry[5:]}"
+        t["instrument"], t["opt_id"] = label, opt_id
+        # long singles are allowed to sit far OTM (29C on a 45 stock is a cheap
+ 

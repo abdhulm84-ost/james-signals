@@ -1,0 +1,6 @@
+ any leg cannot be quoted."""
+    tot = 0.0
+    for l in legs or []:
+        try:
+            occ = opt_identifier(under, expiry, l.get("right"),
+                                 float(l["strike"])).replace

@@ -1,0 +1,6 @@
+tring for a stored leg (or the single-leg opt_id)."""
+    if leg is None:
+        return str(t.get("opt_id") or "").upper().replace(" ", "")
+    try:
+        strike, right, _ = leg
+        return opt_identi

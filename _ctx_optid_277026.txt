@@ -1,0 +1,5 @@
+tus", "order_id", "pnl", "exit_price",
+                       "exit_ts", "fill_note", "bb_ticket", "opt_id",
+                       "opened", "executor"):
+                card.pop(_k, None)
+            _rl 

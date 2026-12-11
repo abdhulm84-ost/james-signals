@@ -1,0 +1,1 @@
+This is a trading screenshot. Transcribe EVERY piece of visible text verbatim, top-to-bottom, left-to-right: titles, tickers, annotations painted on the chart, axis values, numbers beside lines, checklists, labels. Do not summarize; list exact strings and exact numbers. Then state what kind of screen it is (chart / position table / order ticket / scanner).

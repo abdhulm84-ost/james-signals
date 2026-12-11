@@ -1,0 +1,6 @@
+  if gap > 0.50:
+        S, right, strike = None, "", 0.0
+        try:
+            occ = str(t.get("opt_id") or "")
+            # the OCC suffix is fixed: ...YYMMDD + C/P + 8-digit strike
+            right 

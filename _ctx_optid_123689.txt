@@ -1,0 +1,4 @@
+te"] = "unsupported", f"contract rejected: {opt_id}"
+            log(f"opt contract not tradeable: {opt_id} — {msg[:90]}")
+        else:
+            t["status"], t["fill_note"] = "order_failed", f"{type(e).

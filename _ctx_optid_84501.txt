@@ -1,0 +1,9 @@
+          val = round(raw * div, 2)
+            except Exception:
+                pass
+    _Q_CACHE[opt_id] = (now_t, val)
+    return val
+
+
+def opt_mark(t):
+    """Live premium for an open option trade: Tra

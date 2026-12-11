@@ -1,0 +1,4 @@
+eturn
+        # the OCC symbol and label were built BEFORE any snap — rebuild them
+        opt_id = opt_identifier(underlying, expiry, right, strike)
+        label = f"{underlying} {strike:g}{right[0].upper

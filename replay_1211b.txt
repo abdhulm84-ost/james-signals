@@ -1,0 +1,524 @@
+2026-12-11 06:02:34  msg 3637R: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:34  lifecycle LC-3637R linked -> TL5011 (same instrument)
+2026-12-11 06:02:34  msg 3737R: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:34  lifecycle LC-3737R linked -> LC-5015 (same instrument)
+2026-12-11 06:02:36  multileg entry resting R1 — fill check armed
+2026-12-11 06:02:36  card msg 3955R: OPTION SPXW 7630C exp 2026-12-04 entry None stop None targets [] conf 50
+2026-12-11 06:02:36  opt: SPXW 261204C07630000 no premium and no quote — ledger-only
+2026-12-11 06:02:36  card msg 3956R: OPTION SPXW 7625C exp 2026-12-04 entry None stop None targets [] conf 50
+2026-12-11 06:02:36  opt: SPXW 261204C07625000 no premium and no quote — ledger-only
+2026-12-11 06:02:36  card msg 3964R: OPTION SPXW 7490P exp 2026-12-04 entry None stop None targets [] conf 50
+2026-12-11 06:02:36  opt: SPXW 261204P07490000 no premium and no quote — ledger-only
+2026-12-11 06:02:36  msg 4047R: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:36  msg 4761: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:38  multileg entry resting R1 — fill check armed
+2026-12-11 06:02:39  msg 4764: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:02:39  lifecycle LC-4764 linked -> TL4763 (same instrument)
+2026-12-11 06:02:39  msg 4765: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:39  msg 4768: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:02:39  msg 3793R: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:02:39  lifecycle LC-4768 linked -> LC-4971 (same instrument)
+2026-12-11 06:02:39  msg 4770: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:39  msg 4771: levels captured -> ['7329:below']
+2026-12-11 06:02:39  msg 4771: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:39  lifecycle LC-4771 linked -> LC-4764 (same instrument)
+2026-12-11 06:02:39  msg 4774: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:40  lifecycle LC-4774 linked -> LC-4771 (same instrument)
+2026-12-11 06:02:40  msg 4775: D138 exit fast-path — brain skipped ('Pl book gains on SPX Bear calls  if online so we can wait fo')
+2026-12-11 06:02:40  msg 4775: watch trigger captured: if online so we can wait for pull back to enter
+2026-12-11 06:02:40  msg 4775: exit-command precedence (exit) over entry verb
+2026-12-11 06:02:40  exit msg 4775: no open position in SPX
+2026-12-11 06:02:40  msg 4776: D138 exit fast-path — brain skipped ('SPX below 7318, Pl book gains if still holding Bear calls fr')
+2026-12-11 06:02:40  msg 4776: levels captured -> ['7318:below']
+2026-12-11 06:02:40  msg 4777: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:40  msg 4778: D138 exit fast-path — brain skipped ('Big drop on ES and RTY, Pl book gains')
+2026-12-11 06:02:40  msg 4778: exit-command precedence (exit) over entry verb
+2026-12-11 06:02:40  exit msg 4778: no open position in ES
+2026-12-11 06:02:40  msg 4779: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:40  msg 4780: D138 exit fast-path — brain skipped ('Pl book gains on RUT.')
+2026-12-11 06:02:40  msg 4780: exit-command precedence (exit) over entry verb
+2026-12-11 06:02:40  exit msg 4780: no open position in RUT
+2026-12-11 06:02:40  msg 4781: hold (no trade command; brain said entry) — not traded
+2026-12-11 06:02:40  lifecycle LC-4781 linked -> LC-4774 (same instrument)
+2026-12-11 06:02:40  msg 4782: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:40  msg 4783: levels captured -> ['26780:S1', '26700:S2', '26600:S3', '27100:R1', '27180:R2']
+2026-12-11 06:02:40  map msg 4783: None 6 levels + 0 view lines — stored, not traded
+2026-12-11 06:02:40  card msg 4784: OPTION GS 830C exp 2026-12-04 entry 13.7 stop 7.0 targets [16.5, 20.0, 27.0] conf 50
+2026-12-11 06:02:44  opt TRADIER 1x GS 261204C00830000 order R1
+2026-12-11 06:02:46  multileg entry resting R1 — fill check armed
+2026-12-11 06:02:48  multileg entry resting R1 — fill check armed
+2026-12-11 06:02:48  msg 4788: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:48  msg 4790: hold (no trade command; brain said entry) — not traded
+2026-12-11 06:02:48  msg 4793: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:48  multileg msg 4795: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:02:48  msg 4796: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:48  msg 4797: D138 exit fast-path — brain skipped ('SPX came to 7340 earlier, when you see both Bear calls in ga')
+2026-12-11 06:02:48  msg 4797: exit-command precedence (exit) over entry verb
+2026-12-11 06:02:48  exit msg 4797: no open position in BOTH
+2026-12-11 06:02:48  msg 4798: exit-command precedence (exit) over entry verb
+2026-12-11 06:02:48  msg 4799: prediction (no trade command; brain said exit) — not traded
+2026-12-11 06:02:48  msg 4800: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:02:52  multileg entry resting R1 — fill check armed
+2026-12-11 06:02:54  multileg entry resting R1 — fill check armed
+2026-12-11 06:02:54  msg 4808: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:02:55  multileg msg 4809: D193 status report — status only
+2026-12-11 06:02:56  multileg TL4811: synthesised stop 10.57 (40% of credit 7.55)
+2026-12-11 06:02:56  multileg entry resting R1 — fill check armed
+2026-12-11 06:02:58  multileg TL4811R: synthesised stop 10.57 (40% of credit 7.55)
+2026-12-11 06:02:58  multileg entry resting R1 — fill check armed
+2026-12-11 06:02:58  msg 4813: exit-command precedence (exit) over entry verb
+2026-12-11 06:02:59  msg 4814: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:01  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:03  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:03  msg 4819: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:03  msg 4822: levels captured -> ['7355:target', '7350:target']
+2026-12-11 06:03:03  msg 4822: narrative (no trade command; brain said exit) — not traded
+2026-12-11 06:03:03  lifecycle LC-4822 linked -> TL4817R (same instrument)
+2026-12-11 06:03:03  msg 4823: levels captured -> ['27060:S1', '26980:S2', '26900:S3', '27400:R1', '27480:R2']
+2026-12-11 06:03:03  map msg 4823: None 6 levels + 0 view lines — stored, not traded
+2026-12-11 06:03:03  msg 4824: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:03  card msg 4825: OPTION COIN 110C exp 2026-12-04 entry 5.5 stop 2.8 targets [6.8, 8.5, 11.0] conf 50
+2026-12-11 06:03:06  opt TRADIER 1x COIN 261204C00110000 order R1
+2026-12-11 06:03:08  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:08  msg 4828: D138 exit fast-path — brain skipped ('7355 and 7350 done on SPX, Pl book gains on 7375/7390 remain')
+2026-12-11 06:03:08  msg 4828: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:08  exit msg 4828: no open position in SPX
+2026-12-11 06:03:08  msg 4829: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:10  multileg TL4832: synthesised stop 10.64 (40% of credit 7.6)
+2026-12-11 06:03:10  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:12  multileg TL4832R: synthesised stop 10.64 (40% of credit 7.6)
+2026-12-11 06:03:12  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:12  msg 4833: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:12  lifecycle LC-4833 linked -> TL4832R (same instrument)
+2026-12-11 06:03:12  multileg msg 4835: no ticker, 4-digit strikes — re-anchored  -> SPXW
+2026-12-11 06:03:14  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:14  multileg msg 4835R: no ticker, 4-digit strikes — re-anchored  -> SPXW
+2026-12-11 06:03:16  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:16  multileg msg 4836: no ticker, 4-digit strikes — re-anchored  -> SPXW
+2026-12-11 06:03:18  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:18  multileg msg 4836R: no ticker, 4-digit strikes — re-anchored  -> SPXW
+2026-12-11 06:03:20  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:20  invalid card msg 4838: entry signal but no instrument
+2026-12-11 06:03:20  msg 4839: D138 exit fast-path — brain skipped ('When you see 7400/7415 Bear calls of today in gains, pl book')
+2026-12-11 06:03:20  msg 4839: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:20  exit msg 4839: no open position in None
+2026-12-11 06:03:20  msg 4840: D138 exit fast-path — brain skipped ('SPX below 7400, Book gains')
+2026-12-11 06:03:20  msg 4840: levels captured -> ['7400:below']
+2026-12-11 06:03:20  msg 4841: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:03:20  msg 4842: D138 exit fast-path — brain skipped ('Pl book gains on all SPX Bear call of tomorrow, SPX dropped ')
+2026-12-11 06:03:20  msg 4842: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:20  exit msg 4842: no open position in SPX
+2026-12-11 06:03:21  msg 4843: watch trigger captured: Waiting for pull back to enter
+2026-12-11 06:03:21  invalid card msg 4843: entry signal but no instrument
+2026-12-11 06:03:23  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:23  msg 4846: levels captured -> ['7380:target']
+2026-12-11 06:03:23  msg 4846: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:23  invalid card msg 4847: entry signal but no instrument
+2026-12-11 06:03:23  msg 4848: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:23  msg 4849: levels captured -> ['27320:S1', '27240:S2', '27150:S3', '27620:R1', '27700:R2']
+2026-12-11 06:03:23  map msg 4849: None 6 levels + 0 view lines — stored, not traded
+2026-12-11 06:03:23  msg 4850: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:23  msg 4852: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:23  card msg 4853: OPTION MU 750C exp 2026-12-04 entry 23.0 stop 12.0 targets [28.0, 36.0, 46.0] conf 50
+2026-12-11 06:03:26  opt TRADIER 1x MU 261204C00750000 order R1
+2026-12-11 06:03:26  msg 4855: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:26  msg 4856: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:28  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:28  msg 4859: D138 exit fast-path — brain skipped ('Pl book gains, 40% on Bear calls one more time, Buy back at ')
+2026-12-11 06:03:28  invalid card msg 4861: entry signal but no instrument
+2026-12-11 06:03:30  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:30  invalid card msg 4864: entry signal but no instrument
+2026-12-11 06:03:30  msg 4865: exit-command precedence (prediction) over entry verb
+2026-12-11 06:03:30  exit msg 4865: no open position in None
+2026-12-11 06:03:30  msg 4866: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:03:30  msg 4867: D138 exit fast-path — brain skipped ('$250 on QQQ Bear calls, Pl trim 80% n hold 20%')
+2026-12-11 06:03:30  msg 4867: exit-command precedence (trim) over entry verb
+2026-12-11 06:03:31  exit msg 4867: no open position in QQQ
+2026-12-11 06:03:31  msg 4868: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:31  exit msg 4868: no open position in None
+2026-12-11 06:03:31  msg 4869: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:31  msg 4870: hold (no trade command; brain said entry) — not traded
+2026-12-11 06:03:31  msg 4871: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:31  msg 4872: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:31  lifecycle LC-4872 linked -> TL4863 (same instrument)
+2026-12-11 06:03:31  msg 4873: D138 exit fast-path — brain skipped ('Take gains on remaining QQQ Bear calls, Nice dump on SPX, ND')
+2026-12-11 06:03:31  msg 4873: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:31  exit msg 4873: no open position in QQQ
+2026-12-11 06:03:31  msg 4874: exit (no trade command; brain said entry) — not traded
+2026-12-11 06:03:31  msg 4875: D138 exit fast-path — brain skipped ('Pl book gains if anyone holding tomorrows Bear calls of SPX')
+2026-12-11 06:03:31  msg 4875: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:31  exit msg 4875: no open position in SPX
+2026-12-11 06:03:31  msg 4876: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:03:33  multileg TL4877: synthesised stop 10.5 (40% of credit 7.5)
+2026-12-11 06:03:33  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:33  invalid card msg 4878: entry signal but no instrument
+2026-12-11 06:03:34  invalid card msg 4879: entry signal but no instrument
+2026-12-11 06:03:34  msg 4884: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:34  multileg msg 4886: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:03:34  msg 4889: watch trigger captured: We can wait for pull back to enter
+2026-12-11 06:03:34  msg 4889: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:34  msg 4890: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:03:34  lifecycle LC-4890 linked -> TL4877 (same instrument)
+2026-12-11 06:03:36  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:36  msg 4893: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:36  msg 4894: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:36  msg 4895: levels captured -> ['7410:range', '7310:range']
+2026-12-11 06:03:36  msg 4895: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:36  lifecycle LC-4895 linked -> TL4892 (same instrument)
+2026-12-11 06:03:36  msg 4896: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:03:36  msg 4897: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:03:36  msg 4898: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:37  lifecycle LC-4898 linked -> LC-4895 (same instrument)
+2026-12-11 06:03:37  msg 4899: levels captured -> ['27100:S1', '27020:S2', '26920:S3', '27420:R1', '27500:R2']
+2026-12-11 06:03:37  map msg 4899: None 6 levels + 0 view lines — stored, not traded
+2026-12-11 06:03:37  card msg 4900: OPTION IBIT 30C exp 2026-12-04 entry 0.6 stop 0.3 targets [0.75, 0.95, 1.3] conf 50
+2026-12-11 06:03:37  opt msg 4900: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:03:38  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:39  msg 4903: exit-command precedence (narrative) over entry verb
+2026-12-11 06:03:39  exit msg 4903: no open position in MK
+2026-12-11 06:03:41  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:42  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:44  multileg entry resting R1 — fill check armed
+2026-12-11 06:03:44  msg 4908: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:44  lifecycle LC-4908 linked -> TL4907 (same instrument)
+2026-12-11 06:03:44  msg 4910: D138 exit fast-path — brain skipped ('SPX came to 7387, when you see 7380/7400 Bear calls in gains')
+2026-12-11 06:03:45  msg 4910: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:45  exit msg 4910: no open position in IT
+2026-12-11 06:03:45  msg 4911: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:03:45  msg 4912: D138 exit fast-path — brain skipped ('Pl book gains on 7405/7420 and 7400/7415 Bear calls, Nearly ')
+2026-12-11 06:03:45  msg 4912: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:45  exit msg 4912: no open position in None
+2026-12-11 06:03:45  msg 4913: D138 exit fast-path — brain skipped ('Nice gains on tomorrows Bear calls, Pl book gains. 64 gains ')
+2026-12-11 06:03:45  msg 4913: exit-command precedence (exit) over entry verb
+2026-12-11 06:03:45  exit msg 4913: no open position in None
+2026-12-11 06:03:45  msg 4914: D138 exit fast-path — brain skipped ('$580 in Funded account, It will stay below 7415 but we can b')
+2026-12-11 06:03:45  msg 4914: levels captured -> ['7415:below']
+2026-12-11 06:04:02  msg 4915: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:04:04  multileg TL4917: synthesised stop 6.16 (40% of credit 4.4)
+2026-12-11 06:04:04  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:06  multileg TL4917R: synthesised stop 6.16 (40% of credit 4.4)
+2026-12-11 06:04:06  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:06  msg 4918: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:06  msg 4920: hold (no trade command; brain said entry) — not traded
+2026-12-11 06:04:06  msg 4921: D138 exit fast-path — brain skipped ('Take gains on bear calls')
+2026-12-11 06:04:06  msg 4921: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:06  exit msg 4921: no open position in None
+2026-12-11 06:04:06  msg 4922: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:06  lifecycle LC-4922 linked -> TL4917R (same instrument)
+2026-12-11 06:04:06  msg 4923: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:04:06  msg 4924: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:06  msg 4925: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:06  msg 4926: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:06  lifecycle LC-4926 linked -> LC-4922 (same instrument)
+2026-12-11 06:04:07  msg 4927: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:07  msg 4928: levels captured -> ['26950:S1', '26880:S2', '26800:S3', '27300:R1', '27470:R2']
+2026-12-11 06:04:07  map msg 4928: None 6 levels + 0 view lines — stored, not traded
+2026-12-11 06:04:07  msg 4928R3: levels captured -> ['26950:S1', '26880:S2', '26800:S3', '27300:R1']
+2026-12-11 06:04:07  map msg 4928R3: None 4 levels + 0 view lines — stored, not traded
+2026-12-11 06:04:07  msg 4928R4: levels captured -> ['26950:S1', '26880:S2', '26800:S3', '27300:R1']
+2026-12-11 06:04:07  map msg 4928R4: None 4 levels + 0 view lines — stored, not traded
+2026-12-11 06:04:07  msg 4929: D138 exit fast-path — brain skipped ('Pl take gains on todays Bear calls, 71 of last 75 trades mae')
+2026-12-11 06:04:07  msg 4929: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:07  exit msg 4929: no open position in None
+2026-12-11 06:04:07  card msg 4930: OPTION CHPT 12C exp 2026-12-18 entry 1.0 stop 0.5 targets [1.2, 1.5, 2.0] conf 50
+2026-12-11 06:04:07  opt msg 4930: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:04:07  card msg 4930R: OPTION CHPT 12C exp 2026-12-18 entry 1.0 stop 0.5 targets [1.2, 1.5, 2.0] conf 50
+2026-12-11 06:04:07  opt msg 4930R: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:04:07  card msg 4930R2: OPTION CHPT 12C exp 2026-12-18 entry 1.0 stop 0.5 targets [1.2, 1.5, 2.0] conf 50
+2026-12-11 06:04:07  opt msg 4930R2: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:04:09  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:09  msg 4932: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:09  msg 4934: D138 exit fast-path — brain skipped ('Pl take gains on SPX Bear calls, watching for Bull Puts agai')
+2026-12-11 06:04:09  msg 4934: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:09  exit msg 4934: no open position in SPX
+2026-12-11 06:04:09  msg 4935: exit-command precedence (narrative) over entry verb
+2026-12-11 06:04:09  exit msg 4935: no open position in ML
+2026-12-11 06:04:11  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:13  multileg TL4938: synthesised stop 8.89 (40% of credit 6.35)
+2026-12-11 06:04:13  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:14  msg 4936: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:15  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:15  msg 4940: RISK BLOCK — undefined risk (naked) — policy blocks
+2026-12-11 06:04:15  msg 4941: levels captured -> ['7300:support']
+2026-12-11 06:04:15  msg 4941: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:04:15  lifecycle LC-4941 linked -> TL4939 (same instrument)
+2026-12-11 06:04:15  msg 4942: single contract rebuilt from text (HPE 46C)
+2026-12-11 06:04:15  msg 4944: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:16  lifecycle LC-4944 linked -> LC-4941 (same instrument)
+2026-12-11 06:04:16  msg 4945: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:16  msg 4946: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:16  msg 4947: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:16  msg 4938: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:16  msg 4950: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:16  msg 4951: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:16  msg 4952: D138 exit fast-path — brain skipped ('Book gains on 7290/7305 Bull Puts')
+2026-12-11 06:04:16  msg 4952: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:16  exit msg 4952: no open position in None
+2026-12-11 06:04:16  invalid card msg 4953: entry signal but no instrument
+2026-12-11 06:04:16  invalid card msg 4954: entry signal but no instrument
+2026-12-11 06:04:16  msg 4955: D138 exit fast-path — brain skipped ('QQQ 655/653 in gains, Pl book gains with QQQ Bull Puts')
+2026-12-11 06:04:16  msg 4955: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:16  exit msg 4955: no open position in QQQ
+2026-12-11 06:04:16  msg 4956: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:17  lifecycle LC-4956 linked -> LC-3737R (same instrument)
+2026-12-11 06:04:17  msg 4957: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:04:17  msg 4958: hold (no trade command; brain said entry) — not traded
+2026-12-11 06:04:17  lifecycle LC-4958 linked -> O1796399271 (same instrument)
+2026-12-11 06:04:17  msg 4959: hold (no trade command; brain said entry) — not traded
+2026-12-11 06:04:17  lifecycle LC-4959 linked -> LC-4944 (same instrument)
+2026-12-11 06:04:17  msg 4961: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:17  multileg msg 4963: expiry 2026-12-06 is a non-session day (Sun) — snapped to 2026-12-07 (D258)
+2026-12-11 06:04:18  msg 4939: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:19  multileg TL4963: synthesised stop 8.68 (40% of credit 6.2)
+2026-12-11 06:04:19  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:19  multileg msg 4963R: expiry 2026-12-06 is a non-session day (Sun) — snapped to 2026-12-07 (D258)
+2026-12-11 06:04:21  msg 4949: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:21  multileg TL4963R: synthesised stop 8.68 (40% of credit 6.2)
+2026-12-11 06:04:21  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:21  msg 4965: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:04:21  msg 4967: levels captured -> ['26480:S1', '26400:S2', '26320:S3', '26770:R1', '26850:R2']
+2026-12-11 06:04:21  map msg 4967: None 6 levels + 0 view lines — stored, not traded
+2026-12-11 06:04:21  card msg 4968: OPTION META 650C exp 2026-12-09 entry 15.0 stop 8.0 targets [18.0, 21.0, 28.0] conf 50
+2026-12-11 06:04:22  msg 4963: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:24  msg 4963R: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:24  opt TRADIER 1x META 261209C00650000 order R1
+2026-12-11 06:04:24  msg 4969: card says SPX, text trades RUT — qty None distrusted
+2026-12-11 06:04:24  invalid card msg 4970: entry signal but no instrument
+2026-12-11 06:04:24  msg 4971: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:04:25  itm_guard shrink-not-park 4973: thin cushion bearish be=7257.10 spot=7312.00 -> 1 lot
+2026-12-11 06:04:25  itm_guard shrink-not-park 4973: call 7250 ITM vs 7312.00 -> 1 lot
+2026-12-11 06:04:26  msg 4964: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:26  msg 4964R: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:26  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:28  msg 4969: flow normal RUTW 2026-11-30: put premium 3.2x median ($38,013,205 vs $12,014,996)
+2026-12-11 06:04:48  msg 4975: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:04:48  msg 4978: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:48  msg 4979: D138 exit fast-path — brain skipped ('Pl book gains on ES')
+2026-12-11 06:04:48  msg 4979: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:48  exit msg 4979: no open position in ES
+2026-12-11 06:04:48  msg 4980: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:48  lifecycle LC-4980 linked -> TL4973 (same instrument)
+2026-12-11 06:04:48  msg 4981: levels captured -> ['7236:target']
+2026-12-11 06:04:49  msg 4981: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:49  lifecycle LC-4981 linked -> LC-4980 (same instrument)
+2026-12-11 06:04:49  msg 4982: levels captured -> ['26480:S1', '26400:S2', '26310:S3', '26780:R1']
+2026-12-11 06:04:49  map msg 4982: None 4 levels + 0 view lines — stored, not traded
+2026-12-11 06:04:49  invalid card msg 4983: entry signal but no instrument
+2026-12-11 06:04:49  msg 4984: D138 exit fast-path — brain skipped ('25% up on 7250/7260 Bear calls, Pl book gains')
+2026-12-11 06:04:49  msg 4984: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:49  exit msg 4984: no open position in None
+2026-12-11 06:04:49  msg 4985: D138 exit fast-path — brain skipped ('20% on 7240/7255 Bear calls, Pl book gains, SPX might bounce')
+2026-12-11 06:04:49  msg 4985: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:49  exit msg 4985: no open position in None
+2026-12-11 06:04:49  msg 4986: D138 exit fast-path — brain skipped ('30% on 7250/7265 bear calls, pl book gains')
+2026-12-11 06:04:49  msg 4986: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:49  exit msg 4986: no open position in None
+2026-12-11 06:04:49  msg 4987: prediction (no trade command; brain said exit) — not traded
+2026-12-11 06:04:49  card msg 4988: OPTION CMCSA 25.5C exp 2026-12-11 entry 1.2 stop 0.6 targets [1.5, 1.9, 2.4] conf 50
+2026-12-11 06:04:49  opt msg 4988: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:04:49  msg 4989: exit-command precedence (narrative) over entry verb
+2026-12-11 06:04:49  exit msg 4989: no open position in MK
+2026-12-11 06:04:49  itm_guard shrink-not-park 4991: thin cushion bearish be=7226.10 spot=7312.00 -> 1 lot
+2026-12-11 06:04:49  itm_guard shrink-not-park 4991: call 7220 ITM vs 7312.00 -> 1 lot
+2026-12-11 06:04:51  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:51  msg 4993: levels captured -> ['7200:target']
+2026-12-11 06:04:51  msg 4993: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:51  lifecycle LC-4993 linked -> TL4991 (same instrument)
+2026-12-11 06:04:51  msg 4998: D138 exit fast-path — brain skipped ('Pl book gains, 4th gains of today with bear calls')
+2026-12-11 06:04:52  msg 4998: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:52  exit msg 4998: no open position in None
+2026-12-11 06:04:52  msg 4999: D138 exit fast-path — brain skipped ('Pl book gains on 7215/7230 Bear calls')
+2026-12-11 06:04:52  msg 4999: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:52  exit msg 4999: no open position in None
+2026-12-11 06:04:54  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:54  msg 5002: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:54  msg 5003: D138 exit fast-path — brain skipped ('40% on SPX Bull Puts 7215/7230, Pl book gains')
+2026-12-11 06:04:54  msg 5003: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:54  exit msg 5003: no open position in SPX
+2026-12-11 06:04:56  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:56  msg 5006: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:04:56  msg 5007: hold (no trade command; brain said entry) — not traded
+2026-12-11 06:04:56  msg 5008: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:56  msg 5009: D138 exit fast-path — brain skipped ('Pl book gains on QQQ and SPY')
+2026-12-11 06:04:56  msg 5009: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:56  exit msg 5009: no open position in QQQ
+2026-12-11 06:04:56  msg 5010: RISK BLOCK — undefined risk (naked) — policy blocks
+2026-12-11 06:04:57  multileg msg 5011: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:04:57  msg 5012: exit-command precedence (prediction) over entry verb
+2026-12-11 06:04:57  exit msg 5012: no open position in SPX
+2026-12-11 06:04:57  msg 5001: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:57  msg 5014: D138 exit fast-path — brain skipped ('50% on QQQ 650/652 Bear calls, Pl book gains')
+2026-12-11 06:04:57  msg 5014: exit-command precedence (exit) over entry verb
+2026-12-11 06:04:57  exit msg 5014: no open position in QQQ
+2026-12-11 06:04:57  msg 5015: hold (no trade command; brain said entry) — not traded
+2026-12-11 06:04:57  lifecycle LC-5015 linked -> LC-4956 (same instrument)
+2026-12-11 06:04:59  msg 5005: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:04:59  multileg entry resting R1 — fill check armed
+2026-12-11 06:04:59  msg 5017: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:01  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:03  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:03  msg 5021: levels captured -> ['26420:S1', '26340:S2', '26250:S3', '26740:R1']
+2026-12-11 06:05:03  map msg 5021: None 4 levels + 0 view lines — stored, not traded
+2026-12-11 06:05:03  invalid card msg 5022: entry signal but no instrument
+2026-12-11 06:05:03  msg 5023: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:04  lifecycle LC-5023 linked -> LC-5070 (same instrument)
+2026-12-11 06:05:04  msg 5024: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:04  msg 5026: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:04  msg 5027: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:04  msg 5028: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:04  msg 5030: exit-command precedence (exit) over entry verb
+2026-12-11 06:05:04  msg 5019: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:04  invalid card msg 5031: entry signal but no instrument
+2026-12-11 06:05:04  card msg 5032: OPTION MSTR 68C exp 2026-12-11 entry 3.3 stop 1.7 targets [4.0, 5.0, 6.6] conf 50
+2026-12-11 06:05:04  opt msg 5032: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:05:04  msg 5033: levels captured -> ['7275:break_trigger']
+2026-12-11 06:05:04  msg 5033: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:04  lifecycle LC-5033 linked -> TL5020 (same instrument)
+2026-12-11 06:05:06  msg 5020: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:06  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:06  msg 5035: exit-command precedence (narrative) over entry verb
+2026-12-11 06:05:06  exit msg 5035: no open position in MK
+2026-12-11 06:05:06  msg 5038: levels captured -> ['7298:target']
+2026-12-11 06:05:07  msg 5038: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:07  lifecycle LC-5038 linked -> TL5034 (same instrument)
+2026-12-11 06:05:07  msg 5039: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:07  lifecycle LC-5039 linked -> LC-5038 (same instrument)
+2026-12-11 06:05:07  msg 5040: levels captured -> ['7300:target', '7290:target']
+2026-12-11 06:05:07  msg 5040: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:07  lifecycle LC-5040 linked -> LC-5039 (same instrument)
+2026-12-11 06:05:07  msg 5041: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:07  msg 5042: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:07  card msg 5043: OPTION DRAM 41.5C exp 2026-11-30 entry 0.4 stop None targets [] conf 50
+2026-12-11 06:05:07  opt msg 5043: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:05:07  msg 5045: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:07  msg 5047: exit-command precedence (exit) over entry verb
+2026-12-11 06:05:07  exit msg 5047: no open position in DRAM
+2026-12-11 06:05:07  msg 5048: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:08  lifecycle LC-5048 linked -> LC-5043 (same instrument)
+2026-12-11 06:05:08  msg 5049: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:08  msg 5050: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:08  lifecycle LC-5050 linked -> LC-5073 (same instrument)
+2026-12-11 06:05:09  msg 5034: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:10  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:12  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:12  invalid card msg 5054: entry signal but no instrument
+2026-12-11 06:05:12  invalid card msg 5055: entry signal but no instrument
+2026-12-11 06:05:12  invalid card msg 5056: entry signal but no instrument
+2026-12-11 06:05:12  invalid card msg 5057: entry signal but no instrument
+2026-12-11 06:05:12  msg 5058: D138 exit fast-path — brain skipped ('SPX above 7335, pl be ready to book gains on 40/50 Bull Puts')
+2026-12-11 06:05:12  msg 5058: levels captured -> ['7335:above']
+2026-12-11 06:05:12  msg 5059: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:12  msg 5060: narrative (no trade command; brain said exit) — not traded
+2026-12-11 06:05:12  lifecycle LC-5060 linked -> TL5053 (same instrument)
+2026-12-11 06:05:12  msg 5061: levels captured -> ['7345:above']
+2026-12-11 06:05:12  msg 5061: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:13  msg 5052: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:13  lifecycle LC-5061 linked -> LC-5060 (same instrument)
+2026-12-11 06:05:13  msg 5062: levels captured -> ['7250:above']
+2026-12-11 06:05:13  msg 5062: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:13  msg 5063: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:13  msg 5064: D138 exit fast-path — brain skipped ('Let 7240/7250 expire for 100% gains and DRAM over 42+, Pl bo')
+2026-12-11 06:05:13  msg 5065: D138 exit fast-path — brain skipped ('SPX over 7260+, Pl book gains on other Bull Puts')
+2026-12-11 06:05:13  msg 5066: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:05:13  msg 5067: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:13  msg 5070: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:13  lifecycle LC-5070 linked -> LC-5023 (same instrument)
+2026-12-11 06:05:13  msg 5071: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:13  msg 5072: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:14  lifecycle LC-5072 linked -> LC-5055 (same instrument)
+2026-12-11 06:05:14  msg 5073: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:14  lifecycle LC-5073 linked -> LC-5050 (same instrument)
+2026-12-11 06:05:14  msg 5075: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:14  lifecycle LC-5075 linked -> LC-5098 (same instrument)
+2026-12-11 06:05:14  invalid card msg 5076: entry signal but no instrument
+2026-12-11 06:05:14  msg 5077: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:14  msg 5078: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:14  msg 5079: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:15  msg 5053: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:16  multileg TL5081: synthesised stop 6.65 (40% of credit 4.75)
+2026-12-11 06:05:16  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:16  msg 5082: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:16  lifecycle LC-5082 linked -> TL5081 (same instrument)
+2026-12-11 06:05:16  msg 5083: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:17  lifecycle LC-5083 linked -> LC-5082 (same instrument)
+2026-12-11 06:05:19  msg 5081: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:29  msg 5084: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:05:29  msg 5085: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:29  multileg msg 5087: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:05:29  msg 5088: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:05:29  msg 5089: levels captured -> ['26580:S1', '26500:S2', '26420:S3', '26870:R1']
+2026-12-11 06:05:29  map msg 5089: None 4 levels + 0 view lines — stored, not traded
+2026-12-11 06:05:29  itm_guard shrink-not-park 5090: thin cushion bearish be=7208.00 spot=7312.00 -> 1 lot
+2026-12-11 06:05:29  itm_guard shrink-not-park 5090: call 7200 ITM vs 7312.00 -> 1 lot
+2026-12-11 06:05:31  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:31  msg 5091: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:31  msg 5092: levels captured -> ['7160:target']
+2026-12-11 06:05:31  msg 5092: prediction (no trade command; brain said entry) — not traded
+2026-12-11 06:05:31  msg 5093: D138 exit fast-path — brain skipped ('Huge bounce on MU, ARM and MRVL, Pl book 80%')
+2026-12-11 06:05:31  msg 5093: exit-command precedence (exit) over entry verb
+2026-12-11 06:05:31  exit msg 5093: no open position in MU
+2026-12-11 06:05:31  card msg 5094: OPTION AVGO 320C exp 2026-12-11 entry 16.0 stop 8.0 targets [20.0, 27.0, 34.0] conf 50
+2026-12-11 06:05:34  msg 5087: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:34  opt TRADIER 1x AVGO 261211C00320000 order R1
+2026-12-11 06:05:34  msg 5095: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:34  lifecycle LC-5095 linked -> O1796969003 (same instrument)
+2026-12-11 06:05:34  msg 5096: D138 exit fast-path — brain skipped ('Pl book gains on SPX Bull Puts of today')
+2026-12-11 06:05:34  msg 5096: exit-command precedence (exit) over entry verb
+2026-12-11 06:05:34  exit msg 5096: no open position in SPX
+2026-12-11 06:05:34  msg 5097: exit-command precedence (narrative) over entry verb
+2026-12-11 06:05:34  exit msg 5097: no open position in MK
+2026-12-11 06:05:34  msg 5098: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:34  lifecycle LC-5098 linked -> LC-5075 (same instrument)
+2026-12-11 06:05:34  msg 5099: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:34  msg 5100: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:35  lifecycle LC-5100 linked -> LC-5095 (same instrument)
+2026-12-11 06:05:35  invalid card msg 5101: entry signal but no instrument
+2026-12-11 06:05:35  msg 5102: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:05:35  msg 5103: narrative (no trade command; brain said entry) — not traded
+2026-12-11 06:05:35  lifecycle LC-5103 linked -> TL5090 (same instrument)
+2026-12-11 06:05:35  msg 5104: D138 exit fast-path — brain skipped ('Pl book gains on SPX Bear calls of today, 20%')
+2026-12-11 06:05:35  msg 5104: exit-command precedence (exit) over entry verb
+2026-12-11 06:05:35  exit msg 5104: no open position in SPX
+2026-12-11 06:05:37  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:37  invalid card msg 5108: entry signal but no instrument
+2026-12-11 06:05:39  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:40  msg 5106: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:41  multileg TL5111: synthesised stop 8.75 (40% of credit 6.25)
+2026-12-11 06:05:41  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:41  msg 5112: exit-command precedence (prediction) over entry verb
+2026-12-11 06:05:41  exit msg 5112: no open position in SPX
+2026-12-11 06:05:41  msg 5113: RISK BLOCK — undefined risk (naked) — policy blocks
+2026-12-11 06:05:42  msg 5109: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:44  msg 5111: no put-print data for SPXW on 2026-11-30 (pre-market entry?)
+2026-12-11 06:05:45  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:45  msg 5116: D138 exit fast-path — brain skipped ('We took 80% of gains with MU, AMD, MRVL, ARM (Chip Stock Bul')
+2026-12-11 06:05:45  msg 5116: exit (no trade command; brain said exit) — not traded
+2026-12-11 06:05:45  multileg msg 901: expiry 2026-12-12 is a non-session day (Sat) — snapped to 2026-12-14 (D258)
+2026-12-11 06:05:47  multileg TL901: synthesised stop 4.83 (40% of credit 3.45)
+2026-12-11 06:05:47  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:47  multileg msg 903: expiry 2026-12-12 is a non-session day (Sat) — snapped to 2026-12-14 (D258)
+2026-12-11 06:05:49  multileg TL903: synthesised stop 4.83 (40% of credit 3.45)
+2026-12-11 06:05:49  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:49  multileg msg 905: expiry 2026-12-12 is a non-session day (Sat) — snapped to 2026-12-14 (D258)
+2026-12-11 06:05:51  multileg TL905: synthesised stop 4.48 (40% of credit 3.2)
+2026-12-11 06:05:51  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:51  multileg msg 906: expiry 2026-12-12 is a non-session day (Sat) — snapped to 2026-12-14 (D258)
+2026-12-11 06:05:53  multileg TL906: synthesised stop 4.48 (40% of credit 3.2)
+2026-12-11 06:05:53  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:53  multileg msg 907: expiry 2026-12-19 is a non-session day (Sat) — snapped to 2026-12-21 (D258)
+2026-12-11 06:05:55  multileg TL907: synthesised stop 4.83 (40% of credit 3.45)
+2026-12-11 06:05:55  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:56  multileg entry resting R1 — fill check armed
+2026-12-11 06:05:57  multileg msg r-flyR: D198 refused the entry — >30% unfavourable gap vs his number
+2026-12-11 06:05:57  invalid card msg tl-fly6R: entry signal but no instrument
+2026-12-11 06:05:57  invalid card msg tl-fly7R: entry signal but no instrument
+2026-12-11 06:05:57  invalid card msg tl-fly8R: entry signal but no instrument
+2026-12-11 06:05:57  msg x: exit-command precedence (exit) over entry verb
+REPLAY GATE — since 2026-11-30 00:00
+  messages replayed: 332
+  crashes:           0
+  no terminal event: 0
+  BAD ORDERS (golden said no-order but we ordered): 0
+  no-act on recorded actions (unexpected): 0
+  expected refusals (the D193/D161/D198/D199 policy): 88
+REPLAY GATE: GREEN ✅

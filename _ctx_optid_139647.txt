@@ -1,0 +1,7 @@
+PnL books at the real fill, not the limit.", st)
+    save_state(st)
+
+
+def card_strike_right_from_id(opt_id):
+    """'SPY 261030P00763000' -> {'strike': 763.0, 'right': 'PUT'}"""
+    sym, rest = opt_id.split

@@ -1,0 +1,108 @@
+========================= _d257_reprice
+8488: def _d257_reprice(t, px, st):
+8489:     """D257 corrected entry: cancel the stale limit and re-place at the
+8490:     market-verified value (the judge bounds it; his stop/targets stay
+8491:     his stated absolutes). Mirrors the open_option_trade placement."""
+8492:     try:
+8493:         if t.get("order_id"):
+8494:             _TRADIER().cancel(t.get("order_id"))
+8495:     except Exception as e:
+8496:         log(f"D257 stale cancel {t.get('order_id')}: {e}")
+8497:     try:
+8498:         from james_core import Record as _R, MsgClass as _M, Action as _A, Leg as _L
+8499:         occ = str(t.get("opt_id") or "")
+8500:         strike = float(occ[-8:]) / 1000.0
+8501:         right = "call" if occ[-9] == "C" else "put"
+8502:         qty = int(t.get("qty") or 1)
+8503:         _leg = _L(strike=strike, right=right, action="buy", qty=qty,
+8504:                   underlying=t.get("opt_underlying") or t.get("symbol"),
+8505:                   expiry=t.get("opt_expiry") or t.get("expiry"))
+8506:         # the D139 buffered limit at the corrected price
+8507:         _lim = round(float(px) * 1.15, 2)
+8508:         _rec = _R(msg_id=t.get("msg_id"), ts=now(), cls=_M.OPTION_BRACKET,
+8509:                   action=_A.ENTRY, raw="",
+8510:                   underlying=t.get("symbol"), legs=[_leg], credit=_lim,
+8511:                   qty=qty, expiry=t.get("expiry"), direction="long",
+8512:                   stop=t.get("stop"), targets=list(t.get("targets") or []))
+8513:         try:
+8514:             if str(t.get("expiry")) > us_session_for_today():
+8515:                 _rec.duration = "gtc"
+8516:                 _rec.close_date = str(t.get("expiry"))
+8517:         except Exception:
+8518:             pass
+8519:         ex = _TRADIER().place(_rec)
+8520:         t["order_id"] = getattr(ex, "order_id", None)
+8521:         t["entry"] = float(px)
+8522:         t["fill_note"] = f"entry corrected to market {px:g} (D257)"
+8523:         ledger_row({**t, "event": "ORDER", "reason": t["fill_note"]})
+8524:         log(f"D257 reprice {t.get('id')} -> {px:g} order {t['order_id']}")
+8525:         save_state(st)
+8526:     except Exception as e:
+8527:         log(f"D257 reprice failed {t.get('id')}: {type(e).__name__}: {e}")
+8528: 
+8529: 
+8530: def check_fill(t):
+8531:     """Pending Tiger order -> filled? update entry to avg fill price."""
+8532:     if not t.get("order_id"):
+========================= D289 branch
+11522:         ledger_row({"event": cls.upper(), "msg_id": msg_id,
+11523:                     "instrument": norm.get("instrument"),
+11524:                     "direction": norm["direction"],
+11525:                     "reason": f"exit command takes precedence over conditional "
+11526:                               f"entry verb — {cls}",
+11527:                     "raw": (text or "")[:160]})
+11528:         log(f"msg {msg_id}: exit-command precedence ({cls}) over entry verb")
+11529:         if cls == "prediction":
+11530:             # D289 (2026-12-11): a claim routed here by the word 'close' in
+11531:             # its MARKET sense ("SPX may close around 7075/7080 today", msg
+11532:             # 5112) rowed the event but never reached the scoring ledger —
+11533:             # the claim silently lost its settle. The claim SCORES; the exit
+11534:             # route below still runs (the D227/D282 screens arbitrate any
+11535:             # real command riding beside it).
+11536:             record_prediction(norm, msg_id, text)
+========================= main claim condition
+11645:                         pass
+11646:                 if _linked:
+11647:                     log(f"lifecycle { _lc } linked -> {_linked} (same instrument)")
+11648:         except Exception:
+11649:             pass
+11650:         if cls == "prediction" or (
+11651:                 cls in ("exit", "trim") and re.search(
+11652:                     r"\b(will|should|expect)\w*\b[^.]{0,30}\d{1,3}\s*%",
+11653:                     text or "", re.I)):
+11654:             # a trim that carries a claim ('trim 80% ... should make 100%') is
+11655:             # scored too — the instruction and the call are both real
+11656:             record_prediction(norm, msg_id, text)
+11657:         if cls in ("exit", "trim"):
+11658:             handle_exit_update("exit", norm, msg_id, st, text)
+11659:         elif cls == "scanner":
+11660:             scanner_record(norm, msg_id, text, st)
+11661:         else:
+11662:             save_state(st)
+========================= duration site 7543
+7538:         return
+7539:     if shifted:
+7540:         log(f"msg {msg_id}: strikes snapped to listed: {shifted}")
+7541:     try:
+7542:         if exp_d and exp_d > us_session_for_today():   # entries for a later session
+7543:             rec.duration = "gtc"
+7544:             rec.close_date = str(expiry)
+7545:     except TypeError:
+7546:         pass
+7547:     ex = _TRADIER().place(rec)
+7548:     if ex.ok:
+========================= duration site 2702
+2695:                   qty=qty, expiry=expiry,
+2696:                   direction=("short" if _short else "long"),
+2697:                   stop=stop, targets=list(card.get("targets") or []))
+2698:         # a future-session entry ('for Monday when market opens') must outlive
+2699:         # today's DAY order: GTC until that session
+2700:         try:
+2701:             if exp_d > us_session_for_today():
+2702:                 _rec.duration = "gtc"
+2703:                 _rec.close_date = str(expiry)
+2704:         except TypeError:
+2705:             pass
+2706:         ex = _TRADIER().place(_rec)
+2707:         if ex.ok:
+2708:             t["order_id"], t["status"] = ex.order_id, "open_tradier"

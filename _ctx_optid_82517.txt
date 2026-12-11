@@ -1,0 +1,7 @@
+ (SPY261107C00770000, 10.0): strike/divisor snapped."""
+    try:
+        root, rest = _split_opt_id(opt_id)
+        if not root:
+            return None, None
+        prox, div = _PROXY[root]
+        ymd, r

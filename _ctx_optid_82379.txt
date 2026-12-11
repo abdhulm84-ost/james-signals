@@ -1,0 +1,9 @@
+        if u.startswith(r):
+            return r, u[len(r):]
+    return None, None
+
+
+def _proxy_occ(opt_id):
+    """SPXW261107C07700000 -> (SPY261107C00770000, 10.0): strike/divisor snapped."""
+    try:
+   

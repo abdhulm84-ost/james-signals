@@ -1,0 +1,7 @@
+allback.
+    Cached per contract for ttl seconds."""
+    now_t = time.time()
+    hit = _Q_CACHE.get(opt_id)
+    if hit and now_t - hit[0] < ttl:
+        return hit[1]
+    root, _rest = _split_opt_id(opt_id)

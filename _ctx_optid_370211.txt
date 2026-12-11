@@ -1,0 +1,4 @@
+ t_fill_note = ex.reason
+            t_order_id = ex.order_id
+            log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
+            # FILL VERIFICATION: acceptance is not a fill - verify before ma

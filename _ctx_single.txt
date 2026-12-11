@@ -1,0 +1,6 @@
+ote"] = ex.reason
+            opt_id = f"{under} {expiry}"  # D329: multileg identifier
+            log(f"opt TRADIER {qty}x {opt_id} order {ex.order_id}")
+            # FILL VERIFICATION: acceptance is not a fill - verify before marking open
+            time.sleep(3)
+            st_o, fill = _tradi

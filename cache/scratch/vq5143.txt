@@ -1,0 +1,8 @@
+You are reading a trading screenshot. Transcribe EVERY visible text line VERBATIM (numbers exactly as shown, including signs, commas, decimals, %).
+1) What kind of screen is it (positions table / order ticket / chart / scanner)?
+2) Account name or broker shown (Robinhood, Tradier, funded account, Topstep, personal, etc.)
+3) Every position/row: symbol/instrument label, signed qty in contracts, direction (long/short, buy/sell, +/-), strikes, expiry date(s) FULLY readable, avg price, mark/current price, avg credit/debit, P&L, %.
+4) Any 'Average credit', 'FILLED with N', 'risk/reward', 'Max risk', 'Max reward' lines.
+5) Any message painted on the image, chart level lines and their numbers, timestamps, header/footer text.
+If a date is cut off or unreadable, say 'expiry unreadable'. Do not guess.
+Return ONLY the JSON object with the extraction fields (underlying, instrument, direction, qty, expiry, credit, fill_price, filled, account, pct, strikes, structure, risk, reward, pnl, message_on_image, chart_levels, positions).

@@ -1,0 +1,23 @@
+{
+  "positions": [
+    {"underlying": "BABA", "option": {"underlying": "BABA", "strike": 100, "right": "call"}, "status": "11/6 safe exit", "result": "-", "direction": "long"},
+    {"underlying": "AEHR", "option": {"underlying": "AEHR", "strike": 60, "right": "call"}, "status": "11/6 T1 done", "result": "profit", "direction": "long"},
+    {"underlying": "SPY", "option": {"underlying": "SPY", "strike": 763, "right": "call"}, "status": "11/5 T2 done", "result": "profit", "direction": "long"},
+    {"underlying": "APP", "option": {"underlying": "APP", "strike": 355, "right": "call"}, "status": "11/6 T1 done", "result": "profit", "direction": "long"},
+    {"underlying": "IONQ", "option": {"underlying": "IONQ", "strike": 29, "right": "call"}, "status": "11/6 T3 done", "result": "profit", "direction": "long"},
+    {"underlying": "AMD", "option": {"underlying": "AMD", "strike": 470, "right": "call"}, "status": "11/9 T3 done", "result": "profit", "direction": "long"},
+    {"underlying": "RIOT", "option": {"underlying": "RIOT", "strike": 18, "right": "call"}, "status": "11/13 SL hit", "result": "loss", "direction": "long"},
+    {"underlying": "AAPL", "option": {"underlying": "AAPL", "strike": 347.5, "right": "call"}, "status": "11/11 T2 done", "result": "profit", "direction": "long"},
+    {"underlying": "LUNR", "option": {"underlying": "LUNR", "strike": 13, "right": "call"}, "status": "11/13 safe exit", "result": "-", "direction": "long"},
+    {"underlying": "CBRS", "option": {"underlying": "CBRS", "strike": 110, "right": "call"}, "status": "11/13 T1 done", "result": "profit", "direction": "long"},
+    {"underlying": "IBIT", "option": {"underlying": "IBIT", "strike": 37, "right": "call"}, "status": "11/20 SL hit", "result": "loss", "direction": "long"},
+    {"underlying": "FUBO", "option": {"underlying": "FUBO", "strike": 7, "right": "call"}, "status": "11/20 T1 done", "result": "profit", "direction": "long"},
+    {"underlying": "FUTU", "option": {"underlying": "FUTU", "strike": 88, "right": "call"}, "status": "11/20 T1 done", "result": "profit", "direction": "long"},
+    {"underlying": "WMT", "option": {"underlying": "WMT", "strike": 128, "right": "call"}, "status": "11/20 T2 done", "result": "profit", "direction": "long"},
+    {"underlying": "PDD", "option": {"underlying": "PDD", "strike": 86, "right": "call"}, "status": "11/27 T1 done", "result": "profit", "direction": "long"},
+    {"underlying": "DLTR", "option": {"underlying": "DLTR", "strike": 152.5, "right": "call"}, "status": "11/27 T1 done", "result": "profit", "direction": "long"},
+    {"underlying": "SPY", "option": {"underlying": "SPY", "strike": 704, "right": "put"}, "status": "11/27 T1 done", "result": "profit", "direction": "short"},
+    {"underlying": "SPY", "option": {"underlying": "SPY", "strike": 726, "right": "put"}, "status": "11/27 T1 done", "result": "profit", "direction": "short"},
+    {"underlying": "GS", "option": {"underlying": "GS", "strike": 830, "right": "call"}, "status": "12/4 T1 done", "result": "profit", "direction": "long"}
+  ]
+}

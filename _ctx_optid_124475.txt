@@ -1,0 +1,4 @@
+  _lc_start(trade_id, msg_id, underlying or label,
+                      f"{t['direction']} {qty}x {opt_id} @ {t.get('entry')} "
+                      f"[{t['status']}] {(t.get('fill_note') or '')[:40]}",
+ 

@@ -1,0 +1,7 @@
+(opt_id)
+    if hit and now_t - hit[0] < ttl:
+        return hit[1]
+    root, _rest = _split_opt_id(opt_id)
+    val = None
+    envs = ("sandbox",) if root in _INDEX_ROOTS else ("prod", "sandbox")
+    for en

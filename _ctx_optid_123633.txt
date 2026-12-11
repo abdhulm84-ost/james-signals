@@ -1,0 +1,5 @@
+ chain — never retry
+            t["status"], t["fill_note"] = "unsupported", f"contract rejected: {opt_id}"
+            log(f"opt contract not tradeable: {opt_id} — {msg[:90]}")
+        else:
+            t

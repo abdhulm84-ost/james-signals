@@ -1,0 +1,6 @@
+ment": label, "direction": card["direction"],
+                    "reason": f"option already open: {opt_id}"})
+        save_state(st)
+        return
+    if trade is None:
+        ledger_row({"event": "LOGGE

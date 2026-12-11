@@ -1,0 +1,5 @@
+strike"] = _ts[0]
+        right = _ts[1]
+    strike = opt_strike_valid(underlying, o["strike"])
+    opt_id = opt_identifier(underlying, expiry, right, strike)
+    label = f"{underlying} {strike:g}{right[0].

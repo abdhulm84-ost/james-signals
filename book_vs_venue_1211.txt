@@ -1,0 +1,816 @@
+trade        bk_entry  real_cr    bk_pnl     cash held_at_exp     delta  verdict
+----------------------------------------------------------------------------------------------------
+AD17939288690     1.27             -585.0        0        none            PARTIAL 
+AD17939288691      0.9              360.0        0        none            PARTIAL 
+AD17939288692      8.3             3320.0        0        none            PARTIAL 
+AD17939288693      7.0             1320.0        0        none            PARTIAL 
+AD17951376140     0.81            -7650.0        0        none            PARTIAL 
+AD17951680300      8.7           -19530.0        0        none            PARTIAL 
+O1793636943      1.27                0.0        0        none            
+O1793650779       1.3             -630.0        0        none            
+O1793717136       5.0                0.0        0        none            
+O1793719024      0.78             -390.0        0        none            
+O1793737251      0.79              615.0        0        none            
+O1793738002       2.6             1600.0        0        none            
+O1793802778      4.15              356.0        0        none            
+O1793804304      17.0           -17000.0        0        none            
+O1793805151      37.5              750.0        0        none            
+O1793910526      24.8            -4900.0        0        none            
+O1793911459      1.35             -150.0        0        none            
+O1793911462       3.9            -2170.0        0        none            
+O1793919932       6.0                0.0        0        none            
+O1793932668       2.7             -465.0        0        none            
+O1793932690       1.3             -500.0        0        none            
+O1793944740      1.33               30.0        0        none            
+O1794205215       0.9             -375.0        0        none            
+O1794790761      21.0                0.0        0        none            
+O1794932001      4.08               45.0        0        none            
+O1794947147      2.04                8.0        0        none            
+O1795018386      2.37              -25.0        0        none            
+O1795099547       4.5             -309.0        0        none            
+O1795099942      1.49               -7.0        0        none            
+O1795185267      0.88               81.0        0        none            
+O1795448395       1.3              -10.0        0        none            
+O1795532073       3.9               20.0        0        none            
+O1795617206       7.2              105.0        0        none            
+O1795791210      4.77               14.0        0        none            
+O1795798523      1.81              -97.0        0        none            
+O1795799608      0.31                8.0        0        none            
+O1795932222      0.24              -18.0        0        none            
+O1796050787      15.0              393.0        0        none            
+O1796135836       4.5             -223.0     -450 C00110000+1            
+O1796223355      10.6              110.0        0        none            
+O1796312903      0.69              -55.0        0        none            
+O1796395134       0.2              -20.0        0        none            
+O1796399271  0.445196365016              26.85        0        none            
+O1796423312       1.0                0.0        0        none            
+O1796654228     15.45                0.0    -1560 C00650000+1            
+O1796740550      1.36                0.0     -280 C00025500+2            
+O1796913283     15.25             -110.0    -1525 C00320000+1            
+TEST40804656     1.92             -593.0        0        none            PARTIAL 
+TL3668            4.8             -150.0        0        none            PARTIAL 
+TL3683            3.8               -0.0        0        none            PARTIAL 
+TL3693            1.0             -110.0        0        none            PARTIAL 
+TL3731            4.8                0.0        0        none            PARTIAL 
+TL3732            4.4             -560.0        0        none            PARTIAL 
+TL3738           4.75             -525.0        0        none            PARTIAL 
+TL3750           2.75             1375.0        0        none            PARTIAL 
+TL3765            3.9              390.0        0        none            PARTIAL 
+TL3798            5.4                0.0        0        none            PARTIAL 
+TL3808            5.1             -430.0        0        none            PARTIAL 
+TL3811            8.2             -180.0        0        none            PARTIAL 
+TL3813R           4.3                0.0       -5 C07570000+1            PARTIAL 
+TL3817            5.0             -570.0        0        none            PARTIAL 
+TL3843            3.8                0.0        0        none            PARTIAL 
+TL3847           None                0.0        0        none            PARTIAL 
+TL3853            4.5                0.0        0        none            PARTIAL 
+TL3865           5.25                0.0        0        none            PARTIAL 
+TL3882            8.3             1300.0        0        none            PARTIAL 
+TL3921            4.1                0.0        0        none            PARTIAL 
+TL3955R          None                0.0      -40 C07650000+1            PARTIAL 
+TL3956R          None                0.0        5 C07625000-1,C07635000+1            
+TL3962            7.0               90.0        0        none            PARTIAL 
+TL3964R          None                0.0      640 P07490000+1,P07500000-1            
+TL3971            5.5              -30.0        0        none            PARTIAL 
+TL3978            0.9              -15.0        0        none            PARTIAL 
+TL4002            8.9              140.0        0        none            PARTIAL 
+TL4003            3.2               75.0        0        none            PARTIAL 
+TL4003b           3.2             -960.0        0        none            PARTIAL 
+TL4018            7.8             3120.0        0        none            PARTIAL 
+TL4045            5.9              120.0        0        none            PARTIAL 
+TL4055            5.5             -390.0        0        none            PARTIAL 
+TL4057            6.6              660.0        0        none            PARTIAL 
+TL4065            3.9              400.0        0        none            PARTIAL 
+TL4075            5.3              530.0        0        none            PARTIAL 
+TL4331            5.1                0.0        0        none            PARTIAL 
+TL4339           4.35                0.0        0        none            PARTIAL 
+TL4340            4.2                0.0        0        none            PARTIAL 
+TL4346            2.2                0.0        0        none            PARTIAL 
+TL4379           4.35                0.0        0        none            PARTIAL 
+TL4380           4.45                0.0        0        none            PARTIAL 
+TL4393          110.0                0.0        0        none            PARTIAL 
+TL4399            4.9             -215.0        0        none            PARTIAL 
+TL4403            8.7             -670.0        0        none            PARTIAL 
+TL4411           0.81              -43.0        0        none            PARTIAL 
+TL4413            5.2             -230.0        0        none            PARTIAL 
+TL4415           2.09               63.0        0        none            PARTIAL 
+TL4420            5.4             -100.0        0        none            PARTIAL 
+TL4426            8.3              100.0        0        none            PARTIAL 
+TL4427           15.4              -10.0        0        none            PARTIAL 
+TL4430            6.6              120.0        0        none            PARTIAL 
+TL4433            7.5             -210.0        0        none            PARTIAL 
+TL4436            7.5              110.0        0        none            PARTIAL 
+TL4439          7.175              155.0        0        none            PARTIAL 
+TL4445            5.4             -430.0        0        none            PARTIAL 
+TL4446            6.0             -520.0        0        none            PARTIAL 
+TL4455            2.4              -15.0        0        none            PARTIAL 
+TL4458           11.1              270.0        0        none            PARTIAL 
+TL4461            9.6              230.0        0        none            PARTIAL 
+TL4464            6.9                0.0        0        none            PARTIAL 
+TL4469           None                0.0        0        none            PARTIAL 
+TL4472           1.21                0.0        0        none            PARTIAL 
+TL4476           11.6                0.0        0        none            PARTIAL 
+TL4481           None                0.0        0        none            PARTIAL 
+TL4483            8.0            -4892.0        0        none            PARTIAL 
+TL4494            4.6              -40.0        0        none            PARTIAL 
+TL4499           4.85                0.0        0        none            PARTIAL 
+TL4500           11.8             1180.0        0        none            PARTIAL 
+TL4503            5.6              560.0        0        none            PARTIAL 
+TL4515           6.75              220.0        0        none            PARTIAL 
+TL4520            7.4              -80.0        0        none            PARTIAL 
+TL4522            6.6              -50.0        0        none            PARTIAL 
+TL4523           13.5                0.0        0        none            PARTIAL 
+TL4524           13.8                0.0        0        none            PARTIAL 
+TL4528           2.67              -29.0        0        none            PARTIAL 
+TL4529           0.88               -7.0        0        none            PARTIAL 
+TL4535            8.0             -100.0        0        none            PARTIAL 
+TL4544            3.2              -50.0        0        none            PARTIAL 
+TL4551           2.75                0.0        0        none            PARTIAL 
+TL4559            6.1             -190.0        0        none            PARTIAL 
+TL4567            8.0              190.0        0        none            PARTIAL 
+TL4570            7.5               70.0        0        none            PARTIAL 
+TL4571            7.4              420.0        0        none            PARTIAL 
+TL4577            8.2                0.0        0        none            PARTIAL 
+TL4578            9.4              240.0        0        none            PARTIAL 
+TL4590            7.8              450.0        0        none            PARTIAL 
+TL4601            8.0              -60.0        0        none            PARTIAL 
+TL4610            7.1              -80.0        0        none            PARTIAL 
+TL4612           5.67              330.0        0        none            PARTIAL 
+TL4614           2.25              140.0        0        none            PARTIAL 
+TL4617           4.32              228.0        0        none            PARTIAL 
+TL4619            5.9              220.0        0        none            PARTIAL 
+TL4623            7.2                0.0        0        none            PARTIAL 
+TL4652           10.3              600.0        0        none            PARTIAL 
+TL4664            5.7              -90.0        0        none            PARTIAL 
+TL4670            6.2             -120.0        0        none            PARTIAL 
+TL4671            4.2                0.0        0        none            PARTIAL 
+TL4674           10.5               40.0        0        none            PARTIAL 
+TL4676           12.6              -50.0        0        none            PARTIAL 
+TL4689            8.5                0.0        0        none            PARTIAL 
+TL4690           11.9              110.0        0        none            PARTIAL 
+TL4692           14.1              510.0        0        none            PARTIAL 
+TL4696           25.7             1150.0        0        none            PARTIAL 
+TL4698           None                0.0        0        none            PARTIAL 
+TL4702           8.05                0.0        0        none            PARTIAL 
+TL4709          13.45             -205.0        0        none            PARTIAL 
+TL4711            7.0              -30.0        0        none            PARTIAL 
+TL4715           16.2             1620.0        0        none            PARTIAL 
+TL4744            4.7               30.0        0        none            PARTIAL 
+TL4762           5.85                0.0        0        none            PARTIAL 
+TL4767            5.5              400.0        0        none            PARTIAL 
+TL4786            7.6              210.0        0        none            PARTIAL 
+TL4787            3.8               20.0        0        none            PARTIAL 
+TL4795            6.2             -150.0        0        none            PARTIAL 
+TL4802            7.7             -230.0        0        none            PARTIAL 
+TL4804            1.4              140.0        0        none            PARTIAL 
+TL4809            8.8             -620.0        0        none            PARTIAL 
+TL4811R          7.55                0.0        0        none            PARTIAL 
+TL4817R           7.3                0.0     3630 C07375000-1            PARTIAL UNFILLED-LEG 
+TL4832R           7.6                0.0        0        none            PARTIAL UNFILLED-LEG 
+TL4836R           8.3                0.0        0        none            PARTIAL UNFILLED-LEG 
+TL4838           0.62                0.0      -51 C00669000+1            PARTIAL 
+TL4845           11.3              321.0        0        none            PARTIAL 
+TL4857            9.3              -55.0        0        none            PARTIAL 
+TL4861           1.61               -8.0        0        none            PARTIAL 
+TL4864           1.11                5.0        0        none            PARTIAL 
+TL4877            7.5                0.0        0        none            PARTIAL 
+TL4882            9.3                0.0        0        none            PARTIAL 
+TL4892           12.9              160.0        0        none            PARTIAL 
+TL4902            9.2              210.0        0        none            PARTIAL 
+TL4917            4.4                0.0        0        none            PARTIAL 
+TL4917R           5.0              120.0        0        none            PARTIAL 
+TL4931            7.4               40.0        0        none            PARTIAL 
+TL4938            6.7              300.0        0        none            PARTIAL 
+TL4939            3.7              150.0        0        none            PARTIAL 
+TL4949            6.8              270.0        0        none            PARTIAL 
+TL4954            0.8              -14.0        0        none            PARTIAL 
+TL4973            7.1               None     -240        none            UNFILLED-LEG STUCK 
+TL4991           15.2               None     3330 C07220000-1            UNFILLED-LEG STUCK 
+TL5005            4.5               None      900 P07215000+1            UNFILLED-LEG STUCK 
+TL5011            2.5               None    -3350 C07265000+3,C07250000+2            UNFILLED-LEG STUCK 
+TL5081           4.75                0.0        0        none            PARTIAL UNFILLED-LEG 
+TL5087           9.25                0.0        0        none            PARTIAL UNFILLED-LEG 
+TL5090            8.0              800.0     -715 C07220000-1,C07200000+2            
+TL5101            6.7               None     2010 P00095000-3            PARTIAL UNFILLED-LEG 
+TL5106            4.3                0.0        0        none            PARTIAL UNFILLED-LEG 
+TL5108           0.51                0.0        0        none            PARTIAL UNFILLED-LEG 
+TL5109            4.9                0.0        0        none            PARTIAL UNFILLED-LEG 
+TL5111           6.25                0.0        0        none            PARTIAL UNFILLED-LEG 
+TL5115           1.35             -865.0      505 C07085000+1,P07065000+1,P07075000-1            PARTIAL UNFILLED-LEG 
+
+============================== PROBLEM ROWS ==============================
+
+AD17939288690  [PARTIAL]  book_entry=1.27 book_pnl=-585.0
+  venue cash=+0  held=none
+  fills: 
+
+AD17939288691  [PARTIAL]  book_entry=0.9 book_pnl=360.0
+  venue cash=+0  held=none
+  fills: 
+
+AD17939288692  [PARTIAL]  book_entry=8.3 book_pnl=3320.0
+  venue cash=+0  held=none
+  fills: 
+
+AD17939288693  [PARTIAL]  book_entry=7.0 book_pnl=1320.0
+  venue cash=+0  held=none
+  fills: 
+
+AD17951376140  [PARTIAL]  book_entry=0.81 book_pnl=-7650.0
+  venue cash=+0  held=none
+  fills: 
+
+AD17951680300  [PARTIAL]  book_entry=8.7 book_pnl=-19530.0
+  venue cash=+0  held=none
+  fills: 
+
+TEST40804656  [PARTIAL]  book_entry=1.92 book_pnl=-593.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3668  [PARTIAL]  book_entry=4.8 book_pnl=-150.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3683  [PARTIAL]  book_entry=3.8 book_pnl=-0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3693  [PARTIAL]  book_entry=1.0 book_pnl=-110.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3731  [PARTIAL]  book_entry=4.8 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3732  [PARTIAL]  book_entry=4.4 book_pnl=-560.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3738  [PARTIAL]  book_entry=4.75 book_pnl=-525.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3750  [PARTIAL]  book_entry=2.75 book_pnl=1375.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3765  [PARTIAL]  book_entry=3.9 book_pnl=390.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3798  [PARTIAL]  book_entry=5.4 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3808  [PARTIAL]  book_entry=5.1 book_pnl=-430.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3811  [PARTIAL]  book_entry=8.2 book_pnl=-180.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3813R  [PARTIAL]  book_entry=4.3 book_pnl=0.0
+  venue cash=-5  held=C07570000+1
+  fills: 308e55cbbC07570000@0.05x1
+
+TL3817  [PARTIAL]  book_entry=5.0 book_pnl=-570.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3843  [PARTIAL]  book_entry=3.8 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3847  [PARTIAL]  book_entry=None book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3853  [PARTIAL]  book_entry=4.5 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3865  [PARTIAL]  book_entry=5.25 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3882  [PARTIAL]  book_entry=8.3 book_pnl=1300.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3921  [PARTIAL]  book_entry=4.1 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3955R  [PARTIAL]  book_entry=None book_pnl=0.0
+  venue cash=-40  held=C07650000+1
+  fills: 71851948bC07650000@0.4x1
+
+TL3962  [PARTIAL]  book_entry=7.0 book_pnl=90.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3971  [PARTIAL]  book_entry=5.5 book_pnl=-30.0
+  venue cash=+0  held=none
+  fills: 
+
+TL3978  [PARTIAL]  book_entry=0.9 book_pnl=-15.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4002  [PARTIAL]  book_entry=8.9 book_pnl=140.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4003  [PARTIAL]  book_entry=3.2 book_pnl=75.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4003b  [PARTIAL]  book_entry=3.2 book_pnl=-960.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4018  [PARTIAL]  book_entry=7.8 book_pnl=3120.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4045  [PARTIAL]  book_entry=5.9 book_pnl=120.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4055  [PARTIAL]  book_entry=5.5 book_pnl=-390.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4057  [PARTIAL]  book_entry=6.6 book_pnl=660.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4065  [PARTIAL]  book_entry=3.9 book_pnl=400.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4075  [PARTIAL]  book_entry=5.3 book_pnl=530.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4331  [PARTIAL]  book_entry=5.1 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4339  [PARTIAL]  book_entry=4.35 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4340  [PARTIAL]  book_entry=4.2 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4346  [PARTIAL]  book_entry=2.2 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4379  [PARTIAL]  book_entry=4.35 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4380  [PARTIAL]  book_entry=4.45 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4393  [PARTIAL]  book_entry=110.0 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4399  [PARTIAL]  book_entry=4.9 book_pnl=-215.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4403  [PARTIAL]  book_entry=8.7 book_pnl=-670.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4411  [PARTIAL]  book_entry=0.81 book_pnl=-43.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4413  [PARTIAL]  book_entry=5.2 book_pnl=-230.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4415  [PARTIAL]  book_entry=2.09 book_pnl=63.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4420  [PARTIAL]  book_entry=5.4 book_pnl=-100.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4426  [PARTIAL]  book_entry=8.3 book_pnl=100.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4427  [PARTIAL]  book_entry=15.4 book_pnl=-10.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4430  [PARTIAL]  book_entry=6.6 book_pnl=120.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4433  [PARTIAL]  book_entry=7.5 book_pnl=-210.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4436  [PARTIAL]  book_entry=7.5 book_pnl=110.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4439  [PARTIAL]  book_entry=7.175 book_pnl=155.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4445  [PARTIAL]  book_entry=5.4 book_pnl=-430.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4446  [PARTIAL]  book_entry=6.0 book_pnl=-520.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4455  [PARTIAL]  book_entry=2.4 book_pnl=-15.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4458  [PARTIAL]  book_entry=11.1 book_pnl=270.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4461  [PARTIAL]  book_entry=9.6 book_pnl=230.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4464  [PARTIAL]  book_entry=6.9 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4469  [PARTIAL]  book_entry=None book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4472  [PARTIAL]  book_entry=1.21 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4476  [PARTIAL]  book_entry=11.6 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4481  [PARTIAL]  book_entry=None book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4483  [PARTIAL]  book_entry=8.0 book_pnl=-4892.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4494  [PARTIAL]  book_entry=4.6 book_pnl=-40.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4499  [PARTIAL]  book_entry=4.85 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4500  [PARTIAL]  book_entry=11.8 book_pnl=1180.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4503  [PARTIAL]  book_entry=5.6 book_pnl=560.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4515  [PARTIAL]  book_entry=6.75 book_pnl=220.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4520  [PARTIAL]  book_entry=7.4 book_pnl=-80.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4522  [PARTIAL]  book_entry=6.6 book_pnl=-50.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4523  [PARTIAL]  book_entry=13.5 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4524  [PARTIAL]  book_entry=13.8 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4528  [PARTIAL]  book_entry=2.67 book_pnl=-29.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4529  [PARTIAL]  book_entry=0.88 book_pnl=-7.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4535  [PARTIAL]  book_entry=8.0 book_pnl=-100.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4544  [PARTIAL]  book_entry=3.2 book_pnl=-50.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4551  [PARTIAL]  book_entry=2.75 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4559  [PARTIAL]  book_entry=6.1 book_pnl=-190.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4567  [PARTIAL]  book_entry=8.0 book_pnl=190.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4570  [PARTIAL]  book_entry=7.5 book_pnl=70.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4571  [PARTIAL]  book_entry=7.4 book_pnl=420.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4577  [PARTIAL]  book_entry=8.2 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4578  [PARTIAL]  book_entry=9.4 book_pnl=240.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4590  [PARTIAL]  book_entry=7.8 book_pnl=450.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4601  [PARTIAL]  book_entry=8.0 book_pnl=-60.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4610  [PARTIAL]  book_entry=7.1 book_pnl=-80.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4612  [PARTIAL]  book_entry=5.67 book_pnl=330.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4614  [PARTIAL]  book_entry=2.25 book_pnl=140.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4617  [PARTIAL]  book_entry=4.32 book_pnl=228.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4619  [PARTIAL]  book_entry=5.9 book_pnl=220.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4623  [PARTIAL]  book_entry=7.2 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4652  [PARTIAL]  book_entry=10.3 book_pnl=600.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4664  [PARTIAL]  book_entry=5.7 book_pnl=-90.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4670  [PARTIAL]  book_entry=6.2 book_pnl=-120.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4671  [PARTIAL]  book_entry=4.2 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4674  [PARTIAL]  book_entry=10.5 book_pnl=40.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4676  [PARTIAL]  book_entry=12.6 book_pnl=-50.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4689  [PARTIAL]  book_entry=8.5 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4690  [PARTIAL]  book_entry=11.9 book_pnl=110.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4692  [PARTIAL]  book_entry=14.1 book_pnl=510.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4696  [PARTIAL]  book_entry=25.7 book_pnl=1150.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4698  [PARTIAL]  book_entry=None book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4702  [PARTIAL]  book_entry=8.05 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4709  [PARTIAL]  book_entry=13.45 book_pnl=-205.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4711  [PARTIAL]  book_entry=7.0 book_pnl=-30.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4715  [PARTIAL]  book_entry=16.2 book_pnl=1620.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4744  [PARTIAL]  book_entry=4.7 book_pnl=30.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4762  [PARTIAL]  book_entry=5.85 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4767  [PARTIAL]  book_entry=5.5 book_pnl=400.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4786  [PARTIAL]  book_entry=7.6 book_pnl=210.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4787  [PARTIAL]  book_entry=3.8 book_pnl=20.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4795  [PARTIAL]  book_entry=6.2 book_pnl=-150.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4802  [PARTIAL]  book_entry=7.7 book_pnl=-230.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4804  [PARTIAL]  book_entry=1.4 book_pnl=140.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4809  [PARTIAL]  book_entry=8.8 book_pnl=-620.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4811R  [PARTIAL]  book_entry=7.55 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4817R  [PARTIAL UNFILLED-LEG]  book_entry=7.3 book_pnl=0.0
+  venue cash=+3630  held=C07375000-1
+  fills: ccbaa439sC07375000@36.3x1 | 7f23f244:expired
+
+TL4832R  [PARTIAL UNFILLED-LEG]  book_entry=7.6 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 2f26f639:expired
+
+TL4836R  [PARTIAL UNFILLED-LEG]  book_entry=8.3 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: af78715e:expired
+
+TL4838  [PARTIAL]  book_entry=0.62 book_pnl=0.0
+  venue cash=-51  held=C00669000+1
+  fills: cc7e70cdbC00669000@0.51x1
+
+TL4845  [PARTIAL]  book_entry=11.3 book_pnl=321.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4857  [PARTIAL]  book_entry=9.3 book_pnl=-55.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4861  [PARTIAL]  book_entry=1.61 book_pnl=-8.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4864  [PARTIAL]  book_entry=1.11 book_pnl=5.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4877  [PARTIAL]  book_entry=7.5 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4882  [PARTIAL]  book_entry=9.3 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4892  [PARTIAL]  book_entry=12.9 book_pnl=160.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4902  [PARTIAL]  book_entry=9.2 book_pnl=210.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4917  [PARTIAL]  book_entry=4.4 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4917R  [PARTIAL]  book_entry=5.0 book_pnl=120.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4931  [PARTIAL]  book_entry=7.4 book_pnl=40.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4938  [PARTIAL]  book_entry=6.7 book_pnl=300.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4939  [PARTIAL]  book_entry=3.7 book_pnl=150.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4949  [PARTIAL]  book_entry=6.8 book_pnl=270.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4954  [PARTIAL]  book_entry=0.8 book_pnl=-14.0
+  venue cash=+0  held=none
+  fills: 
+
+TL4973  [UNFILLED-LEG STUCK]  book_entry=7.1 book_pnl=None
+  venue cash=-240  held=none
+  fills: df37d1eabC07265000@7.1x1 | 7bcb125c:canceled | b6a0023esC07265000@4.7x1
+
+TL4991  [UNFILLED-LEG STUCK]  book_entry=15.2 book_pnl=None
+  venue cash=+3330  held=C07220000-1
+  fills: 5ecc3423sC07220000@15.2x1 | 73fa1051bC07235000@6.1x1 | 3b805e05:expired | 3ba8f1ecsC07235000@24.2x1
+
+TL5005  [UNFILLED-LEG STUCK]  book_entry=4.5 book_pnl=None
+  venue cash=+900  held=P07215000+1
+  fills: 30efaf30bP07215000@4.5x1 | 6fd07065sP07240000@14x1 | 553dd5ba:expired | e5fc3fa7bP07240000@0.5x1
+
+TL5011  [UNFILLED-LEG STUCK]  book_entry=2.5 book_pnl=None
+  venue cash=-3350  held=C07265000+3,C07250000+2
+  fills: 1c706309bC07265000@2.5x3 | b44c407fbC07250000@13x2 | 966260bd:expired
+
+TL5081  [PARTIAL UNFILLED-LEG]  book_entry=4.75 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: e53abb7f:canceled
+
+TL5087  [PARTIAL UNFILLED-LEG]  book_entry=9.25 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 82780ad6:canceled
+
+TL5101  [PARTIAL UNFILLED-LEG]  book_entry=6.7 book_pnl=None
+  venue cash=+2010  held=P00095000-3
+  fills: 1df4eea1:expired | 69e33627sP00095000@6.7x3 | 7d7345fa:accepted
+
+TL5106  [PARTIAL UNFILLED-LEG]  book_entry=4.3 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 22406eef:canceled
+
+TL5108  [PARTIAL UNFILLED-LEG]  book_entry=0.51 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 3e0721b6:expired
+
+TL5109  [PARTIAL UNFILLED-LEG]  book_entry=4.9 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: 67433eff:canceled
+
+TL5111  [PARTIAL UNFILLED-LEG]  book_entry=6.25 book_pnl=0.0
+  venue cash=+0  held=none
+  fills: f4bdb9ff:expired
+
+TL5115  [PARTIAL UNFILLED-LEG]  book_entry=1.35 book_pnl=-865.0
+  venue cash=+505  held=C07085000+1,P07065000+1,P07075000-1
+  fills: fd530c8dbC07085000@1.35x1 | dff85b3bbP07065000@8x1 | 5dffa04d:expired | 4b61031fsP07075000@14.4x1
+
+VENUE ORDERS INDEXED: 176
+PROBE DONE (read-only)

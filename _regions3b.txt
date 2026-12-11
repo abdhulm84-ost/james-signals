@@ -1,0 +1,305 @@
+1: """alpaca_exec.py — the Alpaca PAPER options executor (the failover venue).
+2: 
+3: Tradier's sandbox died its last day rejecting closes (D201) and the user
+4: opened the backup: Alpaca paper, options level 3 (spreads approved),
+5: $100k options buying power, the keys in the AMD-Executor .env. This is
+6: the same surface as the Tradier adapter (place/close/cancel/quote) so the
+7: pipe flips with one config key ("option_venue": "alpaca").
+8: 
+9: The OCC symbol builder is ported from the user's own reference
+10: (F:\\Projects on Trading\\Telegram-AMD-Executor\\executor.py — the format
+11: that account uses successfully). Multi-leg structures submit per-leg (the
+12: legging risk is accepted on the EMERGENCY lane; the primary venue places
+13: atomically).
+14: 
+15: Run: python alpaca_exec.py --probe   (a read-only account/clock check)
+16: """
+17: import json
+18: import pathlib
+19: import re
+20: import sys
+21: import time
+22: import urllib.request
+23: 
+24: ENV_PATH = pathlib.Path(r"F:\Projects on Trading\Telegram-AMD-Executor\.env")
+25: BASE = "https://paper-api.alpaca.markets/v2"
+26: 
+27: # D203 (2026-12-01): the ticker guard — Alpaca does not offer the INDEX
+28: # options (the CBOE roots). Those cannot fail over and stay the manual
+29: # class; equity/ETF roots (GS/PDD/UNG/SPY/QQQ/IWM...) trade fine. The
+30: # adapter says so plainly instead of generating reject spam.
+31: ALPACA_UNTRADED = {"SPX", "SPXW", "SPX500", "SPXPM", "RUT", "RUTW",
+32:                    "NDX", "NDXW", "US2000", "VIX"}
+33: 
+34: Cols = None  # (unused; kept for import compatibility)
+35: 
+36: 
+37: def build_occ_symbol(root: str, expiry: str, option_type: str,
+38:                      strike: float) -> str:
+39:     """<ROOT><YYMMDD><C|P><strike*1000 as 08d> — the Alpaca OCC format
+40:     (the AMD-Executor reference; the wrong padding had every order
+41:     rejected there once)."""
+42:     yymmdd = str(expiry).replace("-", "")[2:8]
+43:     ot = str(option_type).lower()[:1]
+44:     ot = "c" if ot == "c" else "p"
+45:     strike_int = int(round(float(strike) * 1000))
+46:     return f"{root}{yymmdd}{ot.upper()}{strike_int:08d}"
+47: 
+48: 
+49: def _creds():
+50:     env = {}
+51:     try:
+52:         for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+53:             if "=" in line and not line.strip().startswith("#"):
+54:                 k, _, v = line.partition("=")
+55:                 env[k.strip()] = v.strip()
+56:     except Exception:
+57:         pass
+58:     return env.get("ALPACA_API_KEY"), env.get("ALPACA_SECRET_KEY")
+59: 
+60: 
+61: class AlpacaOptionsExecutor:
+62:     venue = "alpaca"
+63: 
+64:     def __init__(self):
+65:         self.key, self.sec = _creds()
+66: 
+67:     def _call(self, method, path, body=None):
+68:         H = {"APCA-API-KEY-ID": self.key or "",
+69:              "APCA-API-SECRET-KEY": self.sec or "",
+70:              "Accept": "application/json"}
+71:         data = json.dumps(body).encode() if body is not None else None
+72:         if data is not None:
+73:             H["Content-Type"] = "application/json"
+74:         req = urllib.request.Request(BASE + path, data=data, headers=H,
+75:                                      method=method)
+76:         try:
+77:             with urllib.request.urlopen(req, timeout=20) as r:
+78:                 raw = r.read()
+79:                 return {"ok": True, "status": r.status,
+80:                         "data": json.loads(raw) if raw else None}
+81:         except urllib.error.HTTPError as e:
+82:             try:
+83:                 detail = json.loads(e.read() or b"{}")
+84:             except Exception:
+85:                 detail = {}
+86:             return {"ok": False, "status": e.code,
+87:                     "data": detail,
+88:                     "reason": str(detail.get("message") or detail) [:200]}
+89:         except Exception as e:
+90:             return {"ok": False, "status": 0, "reason":
+91:                     f"{type(e).__name__}: {e}"[:200]}
+92: 
+93:     def _submit(self, symbol, side, qty, limit=None, tif="day"):
+94:         # D284 (2026-12-11): the TIF is caller-controlled — the take-profit
+95:         # orders (the D266 overnight rule) ride GTC or they die at the bell
+96:         # (the 12-10 morning flag: the TPOs expired while the winners rode).
+97:         body = {"symbol": symbol, "qty": str(qty), "side": side,
+98:                 "type": "limit" if limit else "market",
+99:                 "time_in_force": tif or "day"}
+100:         if limit:
+101:             body["limit_price"] = str(limit)
+102:         return self._call("POST", "/orders", body)
+103: 
+104:     def place(self, rec) -> "ExecResult":
+105:         """Single-leg = one order; multi-leg = per-leg with the BUY wing
+106:         FIRST (D269, 2026-12-09: as the PRIMARY venue the per-leg lane
+107:         broke every spread — the sell leg went out uncovered first and the
+108:         account rejected it ("not eligible to trade uncovered"); the whole
+109:         bread-and-butter class died in one line). The buy legs open the
+110:         defined-risk wing BEFORE the sell leg is placed: the venue sees a
+111:         COVERED short, and a partial-fill race leaves us holding the long
+112:         wing (the defined-risk side), never a naked short. The atomic
+113:         combo order is the Wednesday enhancement; the ordering is the
+114:         fail-safe now."""
+115:         import james_exec as je
+116:         legs = [l for l in (getattr(rec, "legs", None) or [])
+117:                 if getattr(l, "strike", None)]
+118:         # the buy side first — the covered ordering (D269)
+119:         legs.sort(key=lambda l: (0 if str(getattr(l, "action", "") or
+120:                                           "").lower()[:1] == "b" else 1))
+121:         if not legs:
+122:             return je.ExecResult(ok=False, venue=self.venue,
+123:                                  reason="no legs on record")
+124:         expiry = (getattr(rec, "expiry", "") or "").replace("-", "")
+125:         if not expiry:
+126:             return je.ExecResult(ok=False, venue=self.venue,
+127:                                  reason="no expiry on record")
+128:         root = (getattr(rec, "underlying", "") or
+129:                 getattr(rec, "symbol", "") or "").upper()
+130:         # D205 (2026-12-02): the D203 blocklist was WRONG — Alpaca accepted
+131:         # SPXW261204C07335000 overnight (a live order, canceled later) and
+132:         # the guard blocked 5 legitimate entries. The VENUE decides: attempt
+133:         # the order and let its reject (with the D201 backoff) tell the
+134:         # truth. The advisory note flags the index roots for awareness only.
+135:         _note = " [index root — verify the venue accepts it]" \
+136:             if root in ALPACA_UNTRADED else ""
+137:         direction = (getattr(rec, "direction", "") or "long").lower()
+138:         limit = abs(getattr(rec, "credit", 0) or 0) or None
+139:         ids, errs = [], []
+140:         # D287: the entry TIF rides the record — the runway class rests GTC
+141:         # (the market decides the fill), the rest keep the day form.
+142:         _tif = getattr(rec, "tif", None) or "day"
+143:         for l in legs:
+144:             act = (getattr(l, "action", "buy") or "buy").lower()[:1]
+145:             right = (getattr(l, "right", "call") or "c").lower()[:1]
+146:             sym = build_occ_symbol(root, expiry, right, float(l.strike))
+147:             side = "buy" if act == "b" else "sell"
+148:             qty = int(getattr(l, "qty", 0) or getattr(rec, "qty", 1) or 1)
+149:             r = self._submit(sym, side, qty, limit, tif=_tif)
+150:             if r["ok"]:
+151:                 oid = (r.get("data") or {}).get("id")
+152:                 ids.append(str(oid))
+153:             else:
+154:                 errs.append(f"{sym}: {r.get('reason')}")
+155:         if ids and not errs:
+156:             return je.ExecResult(ok=True, venue=self.venue,
+157:                                  order_id=",".join(ids),
+158:                                  reason=f"{len(ids)} leg order(s) placed"
+159:                                         f"{_note}")
+160:         return je.ExecResult(ok=bool(ids), venue=self.venue,
+161:                              order_id=",".join(ids) or None,
+162:                              reason="; ".join(errs)[:200] or "placed")
+163: 
+164:     def close(self, trade, limit_price=None, qty=None, tif="day"):
+165:         import james_exec as je
+166:         legs = [l for l in (trade.get("legs") or [])
+167:                 if (l[0] if not isinstance(l, dict) else l.get("strike"))]
+168:         if not legs:
+169:             # D205 (2026-12-02): the single-option close — the GS class has
+170:             # no legs list (the opt_id form). "no legs to close" left the
+171:             # close retry-looping all night (the ALERT spam).
+172:             opt = str(trade.get("opt_id") or "")
+173:             if opt:
+174:                 parts = opt.split()
+175:                 if len(parts) >= 2:
+176:                     root = parts[0]
+177:                     rest = parts[1]
+178:                     m = re.match(r"(\d{2})(\d{2})(\d{2})([CP])([\d.]+)$", rest)
+179:                     if m:
+180:                         yymmdd = m.group(1) + m.group(2) + m.group(3)
+181:                         # the opt_id's strike field is ALREADY the OCC
+182:                         # 8-digit strike*1000 — use it raw
+183:                         sym = f"{root}{yymmdd}{m.group(4)}{m.group(5)}"
+184:                         side = ("sell" if str(trade.get("direction") or "long")
+185:                                 .lower() == "long" else "buy")
+186:                         r = self._submit(sym, side,
+187:                                          qty or trade.get("qty") or 1,
+188:                                          limit_price, tif=tif)
+189:                         if r["ok"]:
+190:                             return je.ExecResult(
+191:                                 ok=True, venue=self.venue,
+192:                                 order_id=str((r.get("data") or {}).get("id")),
+193:                                 reason="the single-option close placed")
+194:                         return je.ExecResult(ok=False, venue=self.venue,
+195:                                              reason=str(r.get("reason"))[:120])
+196:             return je.ExecResult(ok=False, venue=self.venue,
+197:                                  reason="no legs to close")
+198:         ids, errs = [], []
+199:         # D269: the covered ordering on the EXIT side too — the buy-back
+200:         # of the short wing FIRST (the cover), the sell of the long wing
+201:         # after. The message-order exit would send the naked sell first.
+202:         legs = sorted(legs, key=lambda l: (
+203:             0 if str((l.get("action") if isinstance(l, dict) else l[2])
+204:                      or "").lower()[:1] == "s" else 1))
+205:         for l in legs:
+206:             if isinstance(l, dict):
+207:                 k, r, a = l.get("strike"), l.get("right"), l.get("action")
+208:             else:
+209:                 k, r, a = l[0], l[1], l[2]
+210:             root = (trade.get("opt_underlying") or trade.get("symbol")
+211:                     or trade.get("instrument") or "").upper()
+212:             exp = str(trade.get("expiry") or trade.get("opt_expiry")
+213:                       or "").replace("-", "")
+214:             sym = build_occ_symbol(root, exp, r, float(k))
+215:             side = "sell" if str(a).lower()[:1] == "b" else "buy"
+216:             # D285 (2026-12-11): the close's per-leg limits — the net cap
+217:             # belongs to the BUY-to-close wing only; a SELL-to-close wing
+218:             # sharing the net limit never fills (the TPO case: the market
+219:             # pays 2.5 where the net line says 5.36).
+220:             _leg_limit = limit_price if side == "buy" else None
+221:             res = self._submit(sym, side, qty or trade.get("qty") or 1,
+222:                                _leg_limit, tif=tif)
+223:             if res["ok"]:
+224:                 ids.append(str((res.get("data") or {}).get("id")))
+225:             else:
+226:                 errs.append(f"{sym}: {res.get('reason')}")
+227:         if ids and not errs:
+228:             return je.ExecResult(ok=True, venue=self.venue,
+229:                                  order_id=",".join(ids),
+230:                                  reason="close order(s) placed")
+231:         return je.ExecResult(ok=bool(ids), venue=self.venue,
+232:                              order_id=",".join(ids) or None,
+233:                              reason="; ".join(errs)[:200] or "closed")
+234: 
+235:     def cancel(self, order_id):
+236:         r = self._call("DELETE", f"/orders/{order_id}")
+237:         return bool(r["ok"]), r.get("reason", "")
+238: 
+239:     def order_quantity(self, order_id):
+240:         r = self._call("GET", f"/orders/{order_id}")
+241:         if not r["ok"]:
+242:             return None
+243:         d = r.get("data") or {}
+244:         return float(d.get("filled_qty") or 0) or None
+245: 
+246:     def order_fill(self, order_id):
+247:         """D262 (2026-12-09): the fill truth the pipe's reconcile reads.
+248:         The venue switch to Alpaca (D202) left this interface unimplemented
+249:         — every fill recheck raised AttributeError and the swallow returned
+250:         (None, None), so the rows aged as 'pending_entry' forever and the
+251:         P&L column stayed blank (the morning review's "unknown column").
+252:         Contract: (status, abs(avg_fill_price) | None), (None, None) on
+253:         failure — same as the Tradier executor."""
+254:         r = self._call("GET", f"/orders/{order_id}")
+255:         if not r["ok"]:
+256:             return None, None
+257:         d = r.get("data") or {}
+258:         try:
+259:             px = d.get("filled_avg_price")
+260:             px = abs(float(px)) if px else None
+261:         except (TypeError, ValueError):
+262:             px = None
+263:         return str(d.get("status") or ""), px
+264: 
+265:     def place_stock(self, symbol, side, qty):
+266:         """D262: the equity order leg (the pipe's place_stock contract)."""
+267:         import james_exec as je
+268:         r = self._submit(symbol, side, qty)
+269:         d = (r.get("data") or {})
+270:         oid = d.get("id")
+271:         if r.get("ok") and oid:
+272:             return je.ExecResult(ok=True, order_id=str(oid),
+273:                                  venue=getattr(self, "venue", "alpaca"),
+274:                                  reason=f"Alpaca stock order {oid} placed")
+275:         return je.ExecResult(ok=False,
+276:                              venue=getattr(self, "venue", "alpaca"),
+277:                              reason=(r.get("reason")
+278:                                      or f"Alpaca rejected: {str(d)[:100]}"))
+279: 
+280:     def quote_stock(self, sym):
+281:         r = self._call("GET", f"/stocks/{sym}/quotes/latest")
+282:         try:
+283:             q = (r.get("data") or {}).get("quote") or {}
+284:             return float(q.get("bp") or q.get("ap") or 0) or None
+285:         except Exception:
+286:             return None
+287: 
+288: 
+289: def probe():
+290:     ex = AlpacaOptionsExecutor()
+291:     a = ex._call("GET", "/account")
+292:     d = a.get("data") or {}
+293:     print("account:", d.get("status"), "| options level:",
+294:           d.get("options_trading_level"), "| options BP:",
+295:           d.get("options_buying_power"))
+296:     c = ex._call("GET", "/clock")
+297:     print("clock:", (c.get("data") or {}).get("is_open"))
+298:     print("probe:", "OK" if a["ok"] else f"FAILED {a.get('reason')}")
+299:     return 0 if a["ok"] else 1
+300: 
+301: 
+302: if __name__ == "__main__":
+303:     if "--probe" in sys.argv:
+304:         raise SystemExit(probe())
+305:     print(__doc__)
