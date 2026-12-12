@@ -8778,7 +8778,7 @@ def _close_fail_guard(t, reason):
         pass
 
 
-def close_trade(t, exit_price, reason, st):
+def close_trade(t, exit_price, reason, st, use_mleg_close=False):
     # D201 (2026-12-01): the close-attempt BACKOFF. A rejecting venue (the
     # market shut / the sandbox's dying day) turned the D137 ladder into a
     # re-send loop — the Tradier UI filled with dozens of rejected closes.
@@ -8933,7 +8933,11 @@ def close_trade(t, exit_price, reason, st):
                 _b = round(float(_mk) * (1.30
                         if str(t.get("direction") or "").lower() != "long" else 0.70), 2)
                 _lim = _b if _b > 0 else None
-        ex = _venue_exec(t).close(t, limit_price=_lim, qty=_cq)
+        # D305: Use atomic mleg close for multileg positions
+        if use_mleg_close and t.get("legs"):
+            ex = _venue_close_mleg(t, limit_price=_lim, qty=_cq)
+        else:
+            ex = _venue_exec(t).close(t, limit_price=_lim, qty=_cq)
         if not ex.ok:
             t["fill_note"] = f"close FAILED: {ex.reason}"
             _close_fail_guard(t, ex.reason)          # D288
@@ -10311,8 +10315,10 @@ def manage_once(st):
                     if not _ok:
                         log(_why)
                         continue
+                    # D305: Use atomic mleg close for multileg targets
                     close_trade(t, _tg,
-                                f"target hit ({mk:.2f} <= {_tg:.2f})", st)
+                                f"target hit ({mk:.2f} <= {_tg:.2f})", st,
+                                use_mleg_close=bool(t.get("legs")))
                     continue
         if t["status"] == "pending_entry":
             # resting multileg entry: book only on a real fill
@@ -12097,7 +12103,8 @@ def execute_exit_action(ea, matched, norm, msg_id, st):
     """Carry out a resolved ExitAction on the matched positions."""
     frac = ea.close_fraction if ea and ea.close_fraction else 1.0
     for t in matched:
-        if t.get("executor") == "opt":
+        # D305: Use atomic mleg close for multileg positions
+        if t.get("executor") == "opt" and t.get("legs"):
             qty_close = max(1, round((t.get("qty") or 1) * frac))
             premium = (ea.limit_price if ea and ea.limit_price else None) or opt_mark(t) or t.get("entry") or 0
             # D129: remember the mark this exit was decided on — the booking
@@ -12120,6 +12127,25 @@ def execute_exit_action(ea, matched, norm, msg_id, st):
             else:
                 t["_exit_mark"] = price or None
             close_trade(t, price, f"exit[{ea.kind.value}] (msg {msg_id})", st)
+
+
+def _venue_close_mleg(t, limit_price=None, qty=None, tif="gtc"):
+    """D305 (2026-12-13): ATOMIC multi-leg CLOSE via venue's mleg order.
+    Uses the venue's native mleg order_class for all-or-nothing close.
+    Falls back to per-leg if mleg not supported.
+    Returns ExecResult with order_id (single for mleg, comma-joined for per-leg)."""
+    try:
+        ex = _venue_exec(t)
+        if hasattr(ex, "_submit_mleg_close"):
+            # Venue supports atomic mleg close (Alpaca)
+            legs = t.get("legs") or []
+            if legs:
+                return ex._submit_mleg_close(t, t.get("legs") or [], qty, limit_price, tif)
+    except Exception as e:
+        log(f"D305 mleg close failed, falling back to per-leg: {e}")
+    # Fallback to per-leg close
+    return _venue_exec(t).close(t, limit_price=limit_price, qty=qty, tif=tif)
+
 
 
 def _place_tpo(t, st):
@@ -12231,15 +12257,11 @@ def _place_tpo(t, st):
     if legs:
         _shortish = not _legs_are_debit(legs)
     px = round(entry * (0.8 if _shortish else 1.2), 2)
+    # D305 (2026-12-13): ATOMIC mleg CLOSE for TPO
+    # Use venue's atomic mleg order for all-or-nothing close
+    # Falls back to per-leg if mleg not supported
     try:
-        try:
-            ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
-                                  limit_price=px, tif="gtc")
-        except TypeError:
-            # the older venue doubles (and the pre-D284 interface) take no
-            # tif kwarg — the plain close still places (the day form)
-            ex = _TRADIER().close({**t, "legs": legs or t.get("legs")},
-                                  limit_price=px)
+        ex = _venue_close_mleg(t, limit_price=px, qty=t.get("qty"), tif="gtc")
     except Exception as e:
         log(f"D266 TPO place failed {t.get('id')}: {e}")
         t["_tpo_replaces"] = int(t.get("_tpo_replaces") or 0) + 1   # D302
