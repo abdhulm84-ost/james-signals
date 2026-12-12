@@ -200,7 +200,7 @@ date,msg_ref,prediction,type,level,claimed,actual_outcome,result,notes,verified
 2026-12-11,msg x,"SPX moved over 7665+ and SNDK also moving up well, we should make gains with bot for 12/12",direction,SPX@7639.60,should make gains with bot for 12/12,,open,,
 2026-12-11,msg r-hold,"We are holding Bear calls from yesterday. Post FOMC, we will see a big drop today",direction,SPX@7700.00,will see a big drop today,,open,,
 2026-12-11,msg 5112,SPX may close around 7075/7080 today,other,,,,open,,,auto-captured,,
-2026-12-11,msg 5125,"Huge bounce on SPX, All Bull Puts we got today will make 100%",direction,SPX@7059.60,will make 100%,,open,,,auto-captured,,
+2026-12-11,msg 5125,"Huge bounce on SPX, All Bull Puts we got today will make 100%",direction,SPX@7059.60,will make 100%,SPX 7059.60 -> 7078.90 (+0.27%),correct,,,AUTO 2026-12-12 00:00:51 SPX 7078.90,,
 2026-12-11,msg 5129,"Loss from yesterday's trade will be recovered today. Some times, market moves too much but we can recover that loss on next day, All about Patience n emotional ",other,,will be recovered today,,open,,,auto-captured,,
-2026-12-11,msg 5135,SPX did double bottom n we should see a bull run next 2 weeks,direction,SPX@7085.50,should see a bull run next 2 weeks,,open,,,auto-captured,,
-2026-12-11,msg 5133,"7015/7000 Bull Puts are nearly 80% up, you can let it expire for 100%, SPX will",direction,SPX@7312.00,will,,open,,,auto-captured,4.06,
+2026-12-11,msg 5135,SPX did double bottom n we should see a bull run next 2 weeks,direction,SPX@7085.50,should see a bull run next 2 weeks,SPX 7085.50 -> 7078.90 (-0.09%),wrong,,,AUTO 2026-12-12 00:00:51 SPX 7078.90,,
+2026-12-11,msg 5133,"7015/7000 Bull Puts are nearly 80% up, you can let it expire for 100%, SPX will",direction,SPX@7312.00,will,SPX 7312.00 -> 7078.90 (-3.19%),wrong,,,AUTO 2026-12-12 00:00:51 SPX 7078.90,4.06,True

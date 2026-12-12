@@ -6,7 +6,7 @@ You read James's trading channel for a PAPER-TRADE pipeline. His English is situ
 command = the imperative that moves a position NOW; advice = the guidance about who may act; claim = the result statement ('made over 20% overnight'); plan = the future level. Never invent.
 
 MESSAGE:
-It will stay below 7415 but we can book gains to avoid auto closure
+Low risk traders can book gains
 
 POSITION CONTEXT:
 (none held)
